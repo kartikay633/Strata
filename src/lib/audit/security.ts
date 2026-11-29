@@ -2,7 +2,7 @@ import { maskC, maskPy } from '../parse'
 import type { FileEntry, StackItem } from '../types'
 import { isGenerated } from './generated'
 import { CODE_RULES, type CodeRule } from './rules'
-import { scanSecrets } from './secrets'
+import { SECRET_RULES, scanSecrets } from './secrets'
 import { applySuppressions, parseIgnoreFile, pathIgnored } from './suppress'
 import { OWASP, SEVERITIES, SEVERITY_META, gradeOf, type Finding, type SecurityReport, type Severity } from './types'
 
@@ -20,6 +20,8 @@ export const isTestLike = (path: string) => SIDE.test(path)
 
 const MAX_PER_RULE_FILE = 5
 const MAX_PER_RULE = 40
+/** distinct rule ids emitted by the CI, container, IaC, env, package.json and repo-level checks in this file */
+const INFRA_CHECKS = 36
 
 const DOWNGRADE: Record<Severity, Severity> = { critical: 'medium', high: 'low', medium: 'low', low: 'info', info: 'info' }
 
@@ -393,7 +395,8 @@ export function summarize(input: Finding[], filesScanned: number): SecurityRepor
   for (const f of findings) if (f.owasp && f.severity !== 'info') owasp.set(f.owasp, (owasp.get(f.owasp) ?? 0) + 1)
   return {
     findings, counts, score, grade: gradeOf(score), filesScanned,
-    rulesRun: CODE_RULES.length + 30 /* secret formats */ + 35 /* infra & supply-chain checks */,
+    // code rules + provider secret formats + the generic credential check + infrastructure/supply-chain/repo checks
+    rulesRun: CODE_RULES.length + SECRET_RULES.length + 1 + INFRA_CHECKS,
     byOwasp: [...owasp.entries()].map(([key, count]) => ({ key, label: OWASP[key] ?? key, count })).sort((a, b) => b.count - a.count),
   }
 }
