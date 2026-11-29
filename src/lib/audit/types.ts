@@ -5,11 +5,11 @@ export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'info'
 export const SEVERITIES: Severity[] = ['critical', 'high', 'medium', 'low', 'info']
 
 export const SEVERITY_META: Record<Severity, { label: string; color: string; weight: number; sarif: 'error' | 'warning' | 'note' }> = {
-  critical: { label: 'Critical', color: '#ff4d6d', weight: 30, sarif: 'error' },
-  high: { label: 'High', color: '#ff8c42', weight: 12, sarif: 'error' },
-  medium: { label: 'Medium', color: '#ffd166', weight: 5, sarif: 'warning' },
-  low: { label: 'Low', color: '#6ec1ff', weight: 1.5, sarif: 'note' },
-  info: { label: 'Info', color: '#8b93a7', weight: 0, sarif: 'note' },
+  critical: { label: 'Critical', color: '#f26b6b', weight: 30, sarif: 'error' },
+  high: { label: 'High', color: '#f59a4a', weight: 12, sarif: 'error' },
+  medium: { label: 'Medium', color: '#e3b341', weight: 5, sarif: 'warning' },
+  low: { label: 'Low', color: '#6aa7ff', weight: 1.5, sarif: 'note' },
+  info: { label: 'Info', color: '#8b98b4', weight: 0, sarif: 'note' },
 }
 
 /** OWASP Top 10 (2021) categories, used to group findings the way security reviewers expect. */
@@ -72,7 +72,7 @@ export function gradeOf(score: number): Grade {
   return score >= 90 ? 'A' : score >= 80 ? 'B' : score >= 70 ? 'C' : score >= 60 ? 'D' : 'F'
 }
 
-export const GRADE_COLOR: Record<Grade, string> = { A: '#34d399', B: '#a3e635', C: '#ffd166', D: '#ff8c42', F: '#ff4d6d' }
+export const GRADE_COLOR: Record<Grade, string> = { A: '#4cc38a', B: '#9ccc4a', C: '#e3b341', D: '#f59a4a', F: '#f26b6b' }
 
 /* ---------- dependencies ---------- */
 

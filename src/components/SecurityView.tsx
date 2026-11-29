@@ -1,4 +1,3 @@
-import { AnimatePresence, motion } from 'framer-motion'
 import { useMemo, useState } from 'react'
 import { securityPrompt } from '../lib/ai'
 import { ECOSYSTEM_LABEL } from '../lib/audit/deps'
@@ -11,8 +10,6 @@ import type { Nav } from './Dashboard'
 import { Alert, Package, Search, Shield } from './Icons'
 
 const KIND_LABEL: Record<FindingKind, string> = { code: 'Code', secret: 'Secrets', config: 'Config & infra', 'supply-chain': 'Supply chain' }
-const container = { hidden: {}, show: { transition: { staggerChildren: 0.04 } } }
-const item = { hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0, transition: { duration: 0.4, ease: [0.2, 0.8, 0.2, 1] } } }
 
 interface Group { rule: string; title: string; severity: Severity; kind: FindingKind; cwe?: number; owasp?: string; message: string; fix: string; confidence: string; items: Finding[] }
 
@@ -47,10 +44,10 @@ export default function SecurityView({ a, nav, vulns }: { a: Analysis; nav: Nav;
   const testCount = sec.findings.filter((f) => f.inTest).length
 
   return (
-    <motion.div variants={container} initial="hidden" animate="show" className="grid" style={{ gap: 16 }}>
+    <div className="grid" style={{ gap: 16 }}>
       {/* hero */}
       <div className="grid g-hero">
-        <motion.div variants={item} className="panel panel-pad sec-hero">
+        <div className="panel panel-pad sec-hero">
           <ScoreRing score={sec.score} label="security" />
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2 style={{ margin: '0 0 4px', fontSize: 22, letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', gap: 8 }}><Shield width={20} height={20} /> Security audit</h2>
@@ -67,8 +64,8 @@ export default function SecurityView({ a, nav, vulns }: { a: Analysis; nav: Nav;
               ))}
             </div>
           </div>
-        </motion.div>
-        <motion.div variants={item} className="panel panel-pad">
+        </div>
+        <div className="panel panel-pad">
           <h3 className="panel-title">OWASP Top 10 (2021)</h3>
           <div style={{ display: 'grid', gap: 6 }}>
             {Object.entries(OWASP).map(([key, label], i) => {
@@ -77,23 +74,23 @@ export default function SecurityView({ a, nav, vulns }: { a: Analysis; nav: Nav;
                 <div key={key} className={`owasp-row ${n ? '' : 'zero'}`} onClick={() => n && setQ(label.split(' ')[0])} title={n ? 'Filter by this category' : 'No findings'}>
                   <span className="mono faint" style={{ fontSize: 11 }}>{key}</span>
                   <span className="owasp-label">{label}</span>
-                  <span className="owasp-bar"><Bar value={(n / maxOwasp) * 100} color={n ? 'linear-gradient(90deg, #ff8c42, #ff4d6d)' : 'transparent'} delay={0.2 + i * 0.03} height={5} /></span>
+                  <span className="owasp-bar"><Bar value={(n / maxOwasp) * 100} color={n ? 'var(--accent)' : 'transparent'} delay={0.2 + i * 0.03} height={5} /></span>
                   <span className="mono" style={{ fontSize: 12, width: 22, textAlign: 'right' }}>{n || '·'}</span>
                 </div>
               )
             })}
           </div>
-        </motion.div>
+        </div>
       </div>
 
       {/* dependencies */}
-      <motion.div variants={item} className="panel panel-pad">
+      <div className="panel panel-pad">
         <h3 className="panel-title"><Package width={14} height={14} /> Vulnerable dependencies <span className="faint" style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 400 }}>· via OSV.dev (GitHub Advisories, PyPA, RustSec, Go vuln DB)</span></h3>
         <DepPanel a={a} vulns={vulns} onOpen={nav.open} />
-      </motion.div>
+      </div>
 
       {/* findings */}
-      <motion.div variants={item} className="panel panel-pad">
+      <div className="panel panel-pad">
         <div className="find-toolbar">
           <h3 className="panel-title" style={{ margin: 0 }}><Alert width={14} height={14} /> Findings <span className="faint" style={{ textTransform: 'none', letterSpacing: 0 }}>· {groups.reduce((s, g) => s + g.items.length, 0)} shown in {groups.length} groups</span></h3>
           <div className="seg">
@@ -108,18 +105,18 @@ export default function SecurityView({ a, nav, vulns }: { a: Analysis; nav: Nav;
 
         {groups.length === 0 && (
           <div className="empty" style={{ padding: 30 }}>
-            <Shield width={28} height={28} style={{ color: '#34d399' }} />
+            <Shield width={28} height={28} style={{ color: 'var(--ok)' }} />
             <p style={{ margin: '10px 0 0' }}>{sec.findings.length ? 'No findings match these filters.' : 'No security findings. Nice.'}</p>
           </div>
         )}
 
         <div style={{ display: 'grid', gap: 8, marginTop: 14 }}>
-          {groups.map((g, gi) => {
+          {groups.map((g, _gi) => {
             const k = `${g.rule}|${g.severity}`
             const isOpen = open === k
             return (
-              <motion.div key={k} className={`finding ${isOpen ? 'open' : ''}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(gi, 12) * 0.025 }}
-                style={{ borderLeftColor: SEVERITY_META[g.severity].color }}>
+              <div key={k} className={`finding ${isOpen ? 'open' : ''}`}
+>
                 <button className="finding-head" onClick={() => setOpen(isOpen ? null : k)}>
                   <SevPill s={g.severity} />
                   <span className="finding-title">{g.title}</span>
@@ -134,9 +131,9 @@ export default function SecurityView({ a, nav, vulns }: { a: Analysis; nav: Nav;
                 {!isOpen && g.items[0] && (
                   <div className="finding-peek"><Loc path={g.items[0].path} line={g.items[0].line} onOpen={nav.open} />{g.items.length > 1 && <span className="faint"> and {g.items.length - 1} more</span>}</div>
                 )}
-                <AnimatePresence initial={false}>
+                <>
                   {isOpen && (
-                    <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.25 }} style={{ overflow: 'hidden' }}>
+                    <div style={{ overflow: 'hidden' }}>
                       <div className="finding-body">
                         <p className="finding-why">{g.message}</p>
                         <div className="finding-fix"><b>Fix</b> {g.fix}</div>
@@ -162,18 +159,18 @@ export default function SecurityView({ a, nav, vulns }: { a: Analysis; nav: Nav;
                           </div>
                         )}
                       </div>
-                    </motion.div>
+                    </div>
                   )}
-                </AnimatePresence>
-              </motion.div>
+                </>
+              </div>
             )
           })}
         </div>
-      </motion.div>
+      </div>
       <p className="faint" style={{ fontSize: 12, margin: 0 }}>
         Pattern-based scanning finds likely problems quickly but cannot follow data across files, so expect some false positives and misses. Every finding links to its exact line; with AI on, Claude can verify a finding in context and draft the fix.
       </p>
-    </motion.div>
+    </div>
   )
 }
 
@@ -203,7 +200,7 @@ function DepPanel({ a, vulns, onOpen }: { a: Analysis; vulns: VulnState; onOpen:
       {vulns.status === 'running' && (
         <div style={{ marginTop: 14 }}>
           <div className="muted" style={{ fontSize: 12.5, marginBottom: 6 }}>{vulns.stage === 'query' ? `Querying OSV for ${vulns.total.toLocaleString()} packages…` : `Reading advisories ${vulns.done}/${vulns.total}…`}</div>
-          <div className="meter" style={{ height: 4 }}><motion.div className="indeterminate" style={{ width: vulns.stage === 'details' && vulns.total ? `${(vulns.done / vulns.total) * 100}%` : '35%', background: 'linear-gradient(90deg, var(--accent), var(--accent-2))' }} /></div>
+          <div className="meter" style={{ height: 4 }}><div className="indeterminate" style={{ width: vulns.stage === 'details' && vulns.total ? `${(vulns.done / vulns.total) * 100}%` : '35%', background: 'linear-gradient(90deg, var(--accent), var(--accent-2))' }} /></div>
         </div>
       )}
       {vulns.status === 'error' && (
@@ -212,15 +209,15 @@ function DepPanel({ a, vulns, onOpen }: { a: Analysis; vulns: VulnState; onOpen:
         </div>
       )}
       {vulns.status === 'done' && vulns.results.length === 0 && (
-        <p style={{ margin: '14px 0 0', color: '#34d399', fontSize: 13 }}>✓ No known vulnerabilities in these versions.</p>
+        <p style={{ margin: '14px 0 0', color: 'var(--ok)', fontSize: 13 }}>✓ No known vulnerabilities in these versions.</p>
       )}
       {vulns.status === 'done' && vulns.results.length > 0 && (
         <div className="dep-table">
           <div className="dep-row head"><span>Package</span><span>Version</span><span>Advisories</span><span>Worst</span><span>Fixed in</span></div>
-          {vulns.results.slice(0, 60).map(({ dep, vulns: vs }, i) => {
+          {vulns.results.slice(0, 60).map(({ dep, vulns: vs }, _i) => {
             const fixed = vs.map((v) => v.fixed).filter(Boolean).pop()
             return (
-              <motion.div key={`${dep.ecosystem}:${dep.name}@${dep.version}`} className="dep-row" initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: Math.min(i, 15) * 0.03 }}>
+              <div key={`${dep.ecosystem}:${dep.name}@${dep.version}`} className="dep-row">
                 <span className="mono" style={{ minWidth: 0 }}>
                   <button className="dep-name" onClick={() => onOpen(dep.source)} title={`declared in ${dep.source}`}>{dep.name}</button>
                   <span className="faint" style={{ fontSize: 10.5, marginLeft: 6 }}>{ECOSYSTEM_LABEL[dep.ecosystem]}{dep.direct ? '' : ' · transitive'}{dep.dev ? ' · dev' : ''}</span>
@@ -232,8 +229,8 @@ function DepPanel({ a, vulns, onOpen }: { a: Analysis; vulns: VulnState; onOpen:
                   <span className="dep-sum">{vs[0].summary}</span>
                 </span>
                 <span><SevPill s={vs[0].severity} />{vs[0].cvss != null && <span className="faint mono" style={{ fontSize: 11, marginLeft: 6 }}>{vs[0].cvss.toFixed(1)}</span>}</span>
-                <span className="mono" style={{ color: fixed ? '#34d399' : 'var(--faint)' }}>{fixed ?? '—'}</span>
-              </motion.div>
+                <span className="mono" style={{ color: fixed ? 'var(--ok)' : 'var(--faint)' }}>{fixed ?? '—'}</span>
+              </div>
             )
           })}
         </div>
