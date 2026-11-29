@@ -6,3 +6,4 @@ tsconfig.tsbuildinfo
 .claude
 scripts/.accuracy.mjs
 scripts/.audit.mjs
+coverage
