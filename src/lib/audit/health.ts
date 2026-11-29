@@ -2,6 +2,7 @@ import { maskC, maskPy } from '../parse'
 import type { FileEntry, GraphLink, GraphNode, ParsedFile, StackItem } from '../types'
 import { functionMetrics, lineCounts } from './complexity'
 import { isGenerated } from './generated'
+import { applySuppressions, parseIgnoreFile, pathIgnored } from './suppress'
 import { isTestLike } from './security'
 import {
   gradeOf, type DuplicateBlock, type FileMetric, type FunctionMetric, type HealthCategory, type HealthReport, type HygieneCheck,
@@ -370,6 +371,7 @@ export function analyzeHealth(input: HealthInput): HealthReport {
   const byPath = new Map(input.files.map((f) => [f.path, f]))
   const nodeIds = new Set(input.nodes.map((n) => n.id))
   const notes: string[] = []
+  const ignore = parseIgnoreFile(input.texts.get('.strataignore'))
 
   /* architecture */
   const cycles = findCycles(input.nodes, runtimeLinks(input.links, input.parsed))
@@ -393,7 +395,7 @@ export function analyzeHealth(input: HealthInput): HealthReport {
   const perFile = new Map<string, { lines: number; code: number; comments: number; fns: FunctionMetric[] }>()
   for (const pf of Object.values(input.parsed)) {
     const f = byPath.get(pf.path)
-    if (!f || !CODE_EXT.test(f.path) || isGenerated(f.path, pf.content)) continue
+    if (!f || !CODE_EXT.test(f.path) || isGenerated(f.path, pf.content) || pathIgnored(f.path, ignore)) continue
     const fns = functionMetrics(f.path, f.ext, pf.content)
     const lc = lineCounts(f.ext, pf.content)
     perFile.set(f.path, { lines: pf.lines, ...lc, fns })
@@ -406,6 +408,9 @@ export function analyzeHealth(input: HealthInput): HealthReport {
     smells.push(...findSmells(f.path, f.ext, pf.content))
   }
 
+  const kept = applySuppressions(smells, new Map(Object.values(input.parsed).map((p) => [p.path, p.content])), ignore).kept
+  smells.length = 0
+  smells.push(...kept)
   const tested = mapTests(input.files, input.parsed)
   const dup = findDuplicates(sources)
 

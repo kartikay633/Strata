@@ -9,7 +9,7 @@ const HOME = 'https://github.com/kartikay633/Strata'
 /** Security report with dependency advisories merged in (they change the score and counts). */
 export function mergedSecurity(a: Analysis, vulnFindings: Finding[] = []): SecurityReport {
   if (!vulnFindings.length) return a.audit.security
-  return summarize([...a.audit.security.findings, ...vulnFindings], a.audit.security.filesScanned)
+  return { ...summarize([...a.audit.security.findings, ...vulnFindings], a.audit.security.filesScanned), suppressed: a.audit.security.suppressed }
 }
 
 /** Health score recomputed with a different security score (e.g. after the dependency check). */
@@ -58,7 +58,7 @@ export function toMarkdown(a: Analysis, vulns: DependencyVuln[] = [], vulnFindin
   }
 
   push('## Security', '')
-  push(`Score **${sec.score}/100 (${sec.grade})** from ${sec.rulesRun}+ rules over ${sec.filesScanned} files.`, '')
+  push(`Score **${sec.score}/100 (${sec.grade})** from ${sec.rulesRun}+ rules over ${sec.filesScanned} files.${sec.suppressed ? ` ${sec.suppressed} finding${sec.suppressed > 1 ? 's were' : ' was'} suppressed with \`strata-ignore\` / \`.strataignore\`.` : ''}`, '')
   push('| Severity | Count |', '| --- | --- |', ...SEVERITIES.map((s) => `| ${SEVERITY_META[s].label} | ${sec.counts[s]} |`), '')
   if (sec.byOwasp.length) {
     push('**By OWASP Top 10 (2021):** ' + sec.byOwasp.map((o) => `${o.key} ${o.label} (${o.count})`).join(' · '), '')

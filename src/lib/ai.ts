@@ -14,6 +14,7 @@ export function readKey(): string {
 }
 
 export function saveKey(k: string) {
+  // strata-ignore: js-token-localstorage -- bring-your-own API key, sent only to api.anthropic.com (see SECURITY.md)
   try { k ? localStorage.setItem(KEY_STORE, k) : localStorage.removeItem(KEY_STORE) } catch { /* storage unavailable */ }
   window.dispatchEvent(new Event('strata:key'))
 }

@@ -1,0 +1,5 @@
+# Paths and rules Strata's own audit should skip. Syntax: <glob> [rule-id,rule-id]
+# The scanner's rule tests are deliberately vulnerable snippets and fake secrets.
+tests/security.test.ts
+tests/suppress.test.ts
+tests/report.test.ts

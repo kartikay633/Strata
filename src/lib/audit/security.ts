@@ -3,6 +3,7 @@ import type { FileEntry, StackItem } from '../types'
 import { isGenerated } from './generated'
 import { CODE_RULES, type CodeRule } from './rules'
 import { scanSecrets } from './secrets'
+import { applySuppressions, parseIgnoreFile, pathIgnored } from './suppress'
 import { OWASP, SEVERITIES, SEVERITY_META, gradeOf, type Finding, type SecurityReport, type Severity } from './types'
 
 export interface AuditInput {
@@ -352,8 +353,10 @@ function repoChecks(input: AuditInput): Finding[] {
 export function scanSecurity(input: AuditInput): SecurityReport {
   const findings: Finding[] = []
   const byPath = new Map(input.files.map((f) => [f.path, f]))
+  const ignore = parseIgnoreFile(input.texts.get('.strataignore'))
   let filesScanned = 0
   for (const [path, text] of input.texts) {
+    if (pathIgnored(path, ignore)) continue
     filesScanned++
     const f = byPath.get(path)
     const ext = f?.ext ?? (path.includes('.') ? path.split('.').pop()!.toLowerCase() : '')
@@ -370,14 +373,15 @@ export function scanSecurity(input: AuditInput): SecurityReport {
     if (/(^|\/)package\.json$/.test(path) && !/node_modules/.test(path)) findings.push(...scanPackageJson(path, text))
   }
   findings.push(...repoChecks(input))
+  const { kept, suppressed } = applySuppressions(findings, input.texts, ignore)
 
   // cap noisy rules so one pattern cannot drown everything else
   const perRule = new Map<string, number>()
-  const capped = findings
+  const capped = kept
     .sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || a.path.localeCompare(b.path) || a.line - b.line)
     .filter((f) => { const n = (perRule.get(f.rule) ?? 0) + 1; perRule.set(f.rule, n); return n <= MAX_PER_RULE })
 
-  return summarize(capped, filesScanned)
+  return { ...summarize(capped, filesScanned), suppressed }
 }
 
 export function summarize(input: Finding[], filesScanned: number): SecurityReport {

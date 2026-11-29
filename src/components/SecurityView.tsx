@@ -55,7 +55,7 @@ export default function SecurityView({ a, nav, vulns }: { a: Analysis; nav: Nav;
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2 style={{ margin: '0 0 4px', fontSize: 22, letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', gap: 8 }}><Shield width={20} height={20} /> Security audit</h2>
             <p className="muted" style={{ margin: '0 0 14px', fontSize: 13 }}>
-              {sec.rulesRun}+ rules over {sec.filesScanned} files: source code, secrets, CI workflows, containers, infrastructure and {a.audit.deps.length.toLocaleString()} dependencies. Static analysis only — nothing is executed.
+              {sec.rulesRun}+ rules over {sec.filesScanned} files: source code, secrets, CI workflows, containers, infrastructure and {a.audit.deps.length.toLocaleString()} dependencies. Static analysis only — nothing is executed.{sec.suppressed ? ` ${sec.suppressed} finding${sec.suppressed > 1 ? 's' : ''} suppressed by strata-ignore / .strataignore.` : ''}
             </p>
             <div className="sev-grid">
               {SEVERITIES.map((s, i) => (

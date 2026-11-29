@@ -33,6 +33,7 @@ const AUDIT_FILES: [RegExp, number][] = [
   [/(^|\/)(k8s|kubernetes|deploy|deployment|manifests|helm|charts|infra|kustomize)\/.*\.ya?ml$/i, 12],
   [/(^|\/)\.(npmrc|pypirc|yarnrc\.yml)$/, 3],
   [/^\.github\/dependabot\.ya?ml$|^renovate\.json5?$/, 2],
+  [/^\.strataignore$/, 1],
 ]
 const MAX_AUDIT_BYTES = 6_000_000
 

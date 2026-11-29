@@ -59,6 +59,8 @@ export interface SecurityReport {
   score: number
   grade: Grade
   filesScanned: number
+  /** findings hidden by `strata-ignore` comments or `.strataignore` */
+  suppressed?: number
   rulesRun: number
   /** per-OWASP-category totals */
   byOwasp: { key: string; label: string; count: number }[]
