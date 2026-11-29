@@ -1,6 +1,7 @@
 import { maskC, maskPy } from '../parse'
 import type { FileEntry, StackItem } from '../types'
 import { isGenerated } from './generated'
+import { assignedFrom } from './rule-sets/jsx'
 import { CODE_RULES, type CodeRule } from './rules'
 import { SECRET_RULES, scanSecrets } from './secrets'
 import { applySuppressions, parseIgnoreFile, pathIgnored } from './suppress'
@@ -214,6 +215,8 @@ export function scanDockerfile(path: string, text: string): Finding[] {
 
 export function scanCompose(path: string, text: string): Finding[] {
   const out: Finding[] = []
+  // values that also appear as a user or database name are local-development defaults, not secrets
+  const envValues = new Set([...text.matchAll(/^\s*-?\s*["']?\w*(?:USER|DB|DATABASE|NAME)\w*["']?\s*[:=]\s*["']?([^\s"']+)/gim)].map((m) => m[1].toLowerCase()))
   text.split('\n').forEach((raw, i) => {
     const ln = i + 1, line = raw.replace(/\s+#.*$/, '')
     if (/^\s*privileged\s*:\s*true/.test(line)) out.push(cfg({ rule: 'compose-privileged', title: 'Privileged container', severity: 'high', cwe: 250, owasp: 'A05', path, line: ln, snippet: clip(raw), message: 'privileged: true gives the container almost all host capabilities and device access — effectively root on the host.', fix: 'Remove privileged and add only the specific capabilities needed with cap_add.' }))
@@ -222,7 +225,8 @@ export function scanCompose(path: string, text: string): Finding[] {
     const db = line.match(/["']?(?:0\.0\.0\.0:)?(5432|3306|27017|6379|9200|5984|11211):\1["']?/)
     if (db) out.push(cfg({ rule: 'compose-db-port', title: `Database port ${db[1]} published on all interfaces`, severity: 'low', cwe: 668, owasp: 'A05', path, line: ln, snippet: clip(raw), message: 'Publishing a database port makes it reachable from the network, and many local databases run without passwords.', fix: 'Bind to localhost ("127.0.0.1:5432:5432") or drop the port mapping and connect over the compose network.' }))
     const pw = line.match(/^\s*-?\s*["']?(\w*(?:PASSWORD|SECRET|TOKEN|API_KEY)\w*)["']?\s*[:=]\s*["']?([^\s"'$][^\s"']{3,})/)
-    if (pw && !/^\$\{/.test(pw[2]) && !/^(changeme|password|example|secret|postgres|root|admin|test)$/i.test(pw[2])) out.push(cfg({ rule: 'compose-hardcoded-secret', title: `Hardcoded ${pw[1]} in compose file`, severity: 'medium', cwe: 798, owasp: 'A07', path, line: ln, snippet: clip(raw.replace(pw[2], '•••')), message: 'Credentials in compose files are committed with the repo and often reused outside development.', fix: 'Reference an env file that is git-ignored (env_file: .env) or use ${VAR} substitution.' }))
+    const devDefault = !!pw && (envValues.has(pw[2].toLowerCase()) || /^(changeme|password|example|secret|postgres|root|admin|test)$|(^|[_-])(dev|local|test|example|demo)([_-]|$)/i.test(pw[2]))
+    if (pw && !/^\$\{/.test(pw[2]) && !devDefault) out.push(cfg({ rule: 'compose-hardcoded-secret', title: `Hardcoded ${pw[1]} in compose file`, severity: 'low', cwe: 798, owasp: 'A07', path, line: ln, snippet: clip(raw.replace(pw[2], '•••')), message: 'Credentials in compose files are committed with the repo and often reused outside development.', fix: 'Reference an env file that is git-ignored (env_file: .env) or use ${VAR} substitution.' }))
   })
   return out
 }
@@ -272,7 +276,7 @@ export function scanEnvFile(path: string, text: string): Finding[] {
   })]
 }
 
-export function scanPackageJson(path: string, text: string): Finding[] {
+export function scanPackageJson(path: string, text: string, workspacePackages: Set<string> = new Set()): Finding[] {
   let pkg: any
   try { pkg = JSON.parse(text) } catch { return [] }
   const out: Finding[] = []
@@ -289,6 +293,8 @@ export function scanPackageJson(path: string, text: string): Finding[] {
   for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
     for (const [name, ver] of Object.entries<string>(pkg[field] ?? {})) {
       if (typeof ver !== 'string') continue
+      // "*" for a package that lives in this repo is how npm/yarn/pnpm workspaces link local packages
+      if (workspacePackages.has(name) || ver.startsWith('workspace:')) continue
       if (ver === '*' || ver === 'latest' || ver === '') out.push(cfg({
         rule: 'npm-unbounded-version', title: `Dependency ${name} accepts any version ("${ver || 'empty'}")`, severity: 'low', cwe: 1104, owasp: 'A06', path, line: lineOfKey(name), snippet: clip(`"${name}": "${ver}"`),
         message: 'Any future release, including a malicious or breaking one, will be installed automatically.',
@@ -350,12 +356,39 @@ function repoChecks(input: AuditInput): Finding[] {
   return out
 }
 
+/**
+ * dangerouslySetInnerHTML fed by `const html = render(...)`: if the module that exports `render` escapes or
+ * sanitises its output, the finding becomes a reminder to keep it that way rather than a likely bug.
+ */
+function softenEscapedHtml(findings: Finding[], texts: Map<string, string>) {
+  for (const f of findings) {
+    if (f.rule !== 'react-dangerous-html' || f.severity !== 'medium') continue
+    const v = f.snippet.match(/__html:\s*([A-Za-z_$][\w$]*)\s*\}/)?.[1]
+    const fn = v ? assignedFrom(texts.get(f.path) ?? '', v) : null
+    if (!fn) continue
+    const exporter = new RegExp(`export\\s+(?:async\\s+)?(?:function\\s+|const\\s+)${fn}\\b`)
+    for (const [p, t] of texts) {
+      if (!exporter.test(t)) continue
+      if (/escapeHtml|escape\(|sanitize|DOMPurify|xss\(|&lt;/.test(t)) {
+        f.severity = 'info'
+        f.message = `The HTML comes from ${fn}() in ${p}, which escapes its output, so this is lower risk. ${f.message}`
+      }
+      break
+    }
+  }
+}
+
 /* ---------------- main ---------------- */
 
 export function scanSecurity(input: AuditInput): SecurityReport {
   const findings: Finding[] = []
   const byPath = new Map(input.files.map((f) => [f.path, f]))
   const ignore = parseIgnoreFile(input.texts.get('.strataignore'))
+  const workspacePackages = new Set<string>()
+  for (const [p, t] of input.texts) {
+    if (!/(^|\/)package\.json$/.test(p)) continue
+    try { const n = JSON.parse(t).name; if (n) workspacePackages.add(n) } catch { /* not JSON */ }
+  }
   let filesScanned = 0
   for (const [path, text] of input.texts) {
     if (pathIgnored(path, ignore)) continue
@@ -372,9 +405,10 @@ export function scanSecurity(input: AuditInput): SecurityReport {
     else if (/\.ya?ml$/.test(path) && !path.startsWith('.github/')) findings.push(...scanK8s(path, text))
     if (/\.tf$/.test(path)) findings.push(...scanTerraform(path, text))
     findings.push(...scanEnvFile(path, text))
-    if (/(^|\/)package\.json$/.test(path) && !/node_modules/.test(path)) findings.push(...scanPackageJson(path, text))
+    if (/(^|\/)package\.json$/.test(path) && !/node_modules/.test(path)) findings.push(...scanPackageJson(path, text, workspacePackages))
   }
   findings.push(...repoChecks(input))
+  softenEscapedHtml(findings, input.texts)
   const { kept, suppressed } = applySuppressions(findings, input.texts, ignore)
 
   // cap noisy rules so one pattern cannot drown everything else

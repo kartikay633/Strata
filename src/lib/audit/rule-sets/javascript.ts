@@ -1,3 +1,4 @@
+import { isConstantString, jsxTag } from './jsx'
 import { JS, SECRETISH, USER_INPUT, type CodeRule } from './shared'
 
 /** JavaScript / TypeScript: eval, command and SQL injection, XSS sinks, TLS, CORS, JWT, SSRF, path traversal. */
@@ -69,7 +70,12 @@ export const JS_RULES: CodeRule[] = [
   {
     id: 'react-dangerous-html', title: 'dangerouslySetInnerHTML', severity: 'medium', cwe: 79, owasp: 'A03', exts: JS,
     re: /\bdangerouslySetInnerHTML\s*=?\s*\{?/g, confidence: 'medium',
-    refine: ({ text }) => (/DOMPurify|sanitize-html|sanitize\(|xss\(|isomorphic-dompurify/.test(text) ? 'low' : undefined),
+    refine: ({ line, text }) => {
+      // a constant string defined in this file (an inline theme script, say) cannot carry user input
+      const v = line.match(/__html:\s*([A-Za-z_$][\w$]*)\s*\}/)?.[1]
+      if (v && isConstantString(text, v)) return false
+      return /DOMPurify|sanitize-html|sanitize\(|xss\(|isomorphic-dompurify/.test(text) ? 'low' : undefined
+    },
     message: "React escapes output by default; dangerouslySetInnerHTML opts out. If the HTML includes anything user-supplied (comments, markdown, CMS content) it can run script in your users' sessions.",
     fix: 'Render as text where possible. When HTML is required, sanitize it with DOMPurify (or sanitize-html on the server) right before rendering.',
   },
@@ -126,7 +132,8 @@ export const JS_RULES: CodeRule[] = [
   {
     id: 'js-weak-hash', title: 'Weak hash algorithm (MD5/SHA-1)', severity: 'low', cwe: 327, owasp: 'A02', exts: JS,
     re: /\bcreateHash\s*\(\s*["'](?:md5|sha1|md4)["']/gi, confidence: 'medium',
-    refine: ({ line }) => (/passw|pwd|secret|token|sign/i.test(line) ? 'high' : undefined),
+    // hashing to build ids, cache keys or ETags is not a security use
+    refine: ({ line }) => (/passw|pwd|secret|token|sign/i.test(line) ? 'high' : /\b(id|key|cache|etag|hash|digest|fingerprint|dedupe?|checksum)\b/i.test(line) ? 'info' : undefined),
     message: 'MD5 and SHA-1 are broken for security use: collisions are cheap and they are far too fast for password hashing.',
     fix: 'Use SHA-256 for integrity checks, and bcrypt, scrypt or argon2 for passwords. MD5 is fine only for non-security uses such as cache keys.',
   },
@@ -228,7 +235,8 @@ export const JS_RULES: CodeRule[] = [
   {
     id: 'js-target-blank', title: 'target="_blank" without rel="noopener"', severity: 'info', cwe: 1022, owasp: 'A05', exts: ['tsx', 'jsx', 'vue', 'svelte', 'astro'],
     re: /target\s*=\s*["{']?_blank["'}]?/g, confidence: 'low', inStrings: true,
-    refine: ({ line }) => (/rel\s*=\s*["{'][^"'}]*no(?:opener|referrer)/.test(line) ? false : undefined),
+    // look at the whole JSX tag: rel often sits on another line
+    refine: ({ match, text }) => (/\brel\s*=\s*["{'][^"'}]*no(?:opener|referrer)/.test(jsxTag(text, match.index!)) ? false : undefined),
     message: 'In older browsers the opened page can navigate your tab through window.opener (reverse tabnabbing). Modern browsers imply noopener, so the risk is small.',
     fix: 'Add rel="noopener noreferrer" to links that open a new tab.',
   },

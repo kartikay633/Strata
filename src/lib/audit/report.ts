@@ -1,6 +1,7 @@
 import type { Analysis } from '../types'
 import { CATEGORY_WEIGHT, overallScore } from './health'
 import { summarize } from './security'
+import { hasRealVuln } from './osv'
 import { OWASP, SEVERITIES, SEVERITY_META, gradeOf, type DependencyVuln, type Finding, type SecurityReport, type Severity } from './types'
 
 export const STRATA_VERSION = '0.2.0'
@@ -48,7 +49,7 @@ export function toMarkdown(a: Analysis, vulns: DependencyVuln[] = [], vulnFindin
   push(`- Stack: ${a.stack.map((s) => s.name).join(', ') || 'no well-known frameworks detected'}`)
   push(`- Languages: ${a.languages.slice(0, 6).map((l) => l.name).join(', ')}`)
   push(`- Entry points: ${a.entryPoints.map((e) => `\`${e}\``).join(', ') || 'none detected'}`)
-  push(`- Dependencies: ${a.audit.deps.length.toLocaleString()} (${a.audit.deps.filter((d) => d.direct).length} direct)${vulns.length ? `, **${vulns.length} with known vulnerabilities**` : ''}`)
+  push(`- Dependencies: ${a.audit.deps.length.toLocaleString()} (${a.audit.deps.filter((d) => d.direct).length} direct)${vulns.filter(hasRealVuln).length ? `, **${vulns.filter(hasRealVuln).length} with known vulnerabilities**` : ''}${vulns.some((v) => !hasRealVuln(v)) ? `, ${vulns.filter((v) => !hasRealVuln(v)).length} unmaintained` : ''}`)
   push('')
 
   if (h.issues.length) {

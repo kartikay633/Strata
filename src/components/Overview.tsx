@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { repoPrompt } from '../lib/ai'
+import { hasRealVuln } from '../lib/audit/osv'
 import { mergedHealth, mergedSecurity } from '../lib/audit/report'
 import { SEVERITIES } from '../lib/audit/types'
 import { LAYERS, LAYER_BY_ID, langColor } from '../lib/knowledge'
@@ -212,7 +213,7 @@ function ReportCard({ a, nav, vulns }: { a: Analysis; nav: Nav; vulns: VulnState
           <button className="ghost-btn" onClick={() => nav.go('health')}><Pulse width={13} height={13} /> Health report</button>
           <button className="ghost-btn" onClick={() => nav.go('security')}><Shield width={13} height={13} /> Security{toReview ? ` · ${toReview} to review` : ''}</button>
           {vulns.status === 'running' && <span className="faint" style={{ fontSize: 12 }}>Checking dependencies…</span>}
-          {vulns.status === 'done' && vulns.results.length > 0 && <span style={{ fontSize: 12, color: 'var(--danger)' }}>{vulns.results.length} vulnerable {vulns.results.length > 1 ? 'dependencies' : 'dependency'}</span>}
+          {vulns.status === 'done' && vulns.results.some(hasRealVuln) && <span style={{ fontSize: 12, color: 'var(--danger)' }}>{vulns.results.filter(hasRealVuln).length} vulnerable {vulns.results.filter(hasRealVuln).length > 1 ? 'dependencies' : 'dependency'}</span>}
         </div>
       </div>
     </section>

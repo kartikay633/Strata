@@ -6,7 +6,7 @@ import { findCycles, runtimeLinks } from './graph'
 import { findMarkers, findSmells } from './smells'
 import { findDuplicates } from './duplicates'
 
-export { findCycles, runtimeLinks } from './graph'
+export { findCycles, onlyLocalPyImport, runtimeLinks } from './graph'
 export { findMarkers, findSmells } from './smells'
 export { findDuplicates } from './duplicates'
 import { isTestLike } from './security'
@@ -55,7 +55,9 @@ export function mapTests(files: FileEntry[], parsed: Record<string, ParsedFile>)
   const out = new Map<string, boolean>()
   for (const f of files) {
     if (!isSource(f)) continue
-    out.set(f.path, importedByTests.has(f.path) || stems.has(stemOf(f.path).toLowerCase()) || (f.ext === 'go' && goTestDirs.has(f.dir)))
+    // Rust keeps unit tests in the same file, in a #[cfg(test)] module
+    const inlineRust = f.ext === 'rs' && /#\[cfg\(test\)\]|#\[test\]/.test(parsed[f.path]?.content ?? '')
+    out.set(f.path, inlineRust || importedByTests.has(f.path) || stems.has(stemOf(f.path).toLowerCase()) || (f.ext === 'go' && goTestDirs.has(f.dir)))
   }
   return out
 }
@@ -66,7 +68,13 @@ function hygieneChecks(input: HealthInput, ciRunsTests: boolean, testFiles: numb
   const p = input.allPaths
   const has = (re: RegExp) => p.some((x) => re.test(x))
   const readme = input.readme ?? ''
-  const tsconfig = input.texts.get('tsconfig.json') ?? ''
+  // strict mode can live in any tsconfig (tsconfig.base.json in monorepos, or a nested app's own config)
+  const tsconfigs = [...input.texts].filter(([path]) => /(^|\/)[tj]sconfig[\w.-]*\.json$/.test(path)).map(([, t]) => t)
+  const ciText = [...input.texts].filter(([path]) => CI_FILES.test(path)).map(([, t]) => t).join('\n')
+  const pkgScripts = [...input.texts].filter(([path]) => /(^|\/)package\.json$/.test(path))
+    .map(([, t]) => { try { return JSON.stringify(JSON.parse(t).scripts ?? {}) } catch { return '' } }).join(' ')
+  // linters are often run from CI or an npm script rather than configured with a dotfile
+  const lintRun = /\b(cargo clippy|eslint|next lint|biome (check|lint)|oxlint|ruff check|flake8|pylint|golangci-lint|rubocop|swiftlint|ktlint|detekt)\b/.test(`${ciText} ${pkgScripts}`) || /"lint"\s*:/.test(pkgScripts)
   const isTS = input.files.some((f) => /\.(ts|tsx)$/.test(f.path))
   const isPy = input.files.some((f) => f.ext === 'py')
   const checks: HygieneCheck[] = [
@@ -79,11 +87,11 @@ function hygieneChecks(input: HealthInput, ciRunsTests: boolean, testFiles: numb
     { id: 'tests', label: 'Automated tests', ok: testFiles > 0, detail: `${testFiles} test file${testFiles === 1 ? '' : 's'}`, weight: 0, category: 'testing' },
     { id: 'ci', label: 'Continuous integration', ok: has(/^\.github\/workflows\/.+\.ya?ml$|^\.gitlab-ci\.yml$|^\.circleci\/|^\.travis\.yml$|^azure-pipelines\.yml$|^Jenkinsfile$|^bitbucket-pipelines\.yml$/), detail: 'GitHub Actions, GitLab CI, CircleCI…', weight: 0, category: 'testing' },
     { id: 'ci-tests', label: 'CI runs the tests', ok: ciRunsTests, detail: 'a CI config mentions a test command', weight: 0, category: 'testing' },
-    { id: 'lint', label: 'Linter configured', ok: has(/(^|\/)(\.eslintrc(\.\w+)?|eslint\.config\.\w+|biome\.jsonc?|\.ruff\.toml|ruff\.toml|\.flake8|\.pylintrc|\.golangci\.ya?ml|clippy\.toml|\.rubocop\.yml|phpcs\.xml|\.swiftlint\.yml|detekt\.yml|\.oxlintrc\.json)$/) || /\[tool\.(ruff|pylint|flake8)\]/.test(input.texts.get('pyproject.toml') ?? '') || /"eslintConfig"/.test(input.texts.get('package.json') ?? ''), detail: 'ESLint, Biome, Ruff, golangci-lint, RuboCop…', weight: 0, category: 'maintainability' },
+    { id: 'lint', label: 'Linter configured', ok: lintRun || has(/(^|\/)(\.eslintrc(\.\w+)?|eslint\.config\.\w+|biome\.jsonc?|\.ruff\.toml|ruff\.toml|\.flake8|\.pylintrc|\.golangci\.ya?ml|clippy\.toml|\.rubocop\.yml|phpcs\.xml|\.swiftlint\.yml|detekt\.yml|\.oxlintrc\.json)$/) || /\[tool\.(ruff|pylint|flake8)\]/.test(input.texts.get('pyproject.toml') ?? '') || /"eslintConfig"/.test(input.texts.get('package.json') ?? ''), detail: 'ESLint, Biome, Ruff, golangci-lint, RuboCop…', weight: 0, category: 'maintainability' },
     { id: 'format', label: 'Formatter configured', ok: has(/(^|\/)(\.prettierrc(\.\w+)?|prettier\.config\.\w+|biome\.jsonc?|\.editorconfig|rustfmt\.toml|\.rustfmt\.toml|\.clang-format)$/) || /\[tool\.(black|ruff)/.test(input.texts.get('pyproject.toml') ?? '') || input.files.some((f) => f.ext === 'go'), detail: 'Prettier, Biome, Black, gofmt, rustfmt…', weight: 0, category: 'maintainability' },
     { id: 'gitignore', label: '.gitignore', ok: has(/^\.gitignore$/), detail: 'keeps build output and secrets out of git', weight: 0, category: 'maintainability' },
   ]
-  if (isTS) checks.push({ id: 'ts-strict', label: 'TypeScript strict mode', ok: /"strict"\s*:\s*true/.test(tsconfig), detail: 'compilerOptions.strict catches null and any bugs at compile time', weight: 0, category: 'maintainability' })
+  if (isTS) checks.push({ id: 'ts-strict', label: 'TypeScript strict mode', ok: tsconfigs.some((t) => /"strict"\s*:\s*true/.test(t)), detail: 'compilerOptions.strict catches null and any bugs at compile time', weight: 0, category: 'maintainability' })
   if (isPy) checks.push({ id: 'py-types', label: 'Python type checking', ok: has(/(^|\/)(mypy\.ini|\.mypy\.ini|pyrightconfig\.json|py\.typed)$/) || /\[tool\.(mypy|pyright)\]/.test(input.texts.get('pyproject.toml') ?? ''), detail: 'mypy or pyright configured', weight: 0, category: 'maintainability' })
   return checks
 }
@@ -201,8 +209,9 @@ function findLayerViolations(links: GraphLink[], byPath: Map<string, FileEntry>)
   for (const l of links) {
     const a = byPath.get(l.source)?.layer, b = byPath.get(l.target)?.layer
     if (!a || !b || !(a in LAYER_RANK) || !(b in LAYER_RANK)) continue
-    // lower layers (data, utils) should not reach up into the UI or request handlers
-    const upward = LAYER_RANK[a] > LAYER_RANK[b] && (b === 'interface' || (b === 'api' && LAYER_RANK[a] >= 3))
+    // only the clear case: data or utility code importing UI components. Layers come from path heuristics,
+    // and "api" in particular catches anything under server/ or named index.*, so it is too fuzzy to judge.
+    const upward = LAYER_RANK[a] >= 3 && b === 'interface'
     if (upward) out.push({ from: l.source, to: l.target, fromLayer: a, toLayer: b })
   }
   return out
@@ -216,9 +225,21 @@ function findOrphans(input: HealthInput): string[] {
   if (input.partial) return []
   let pkgExports = ''
   try { const j = JSON.parse(input.texts.get('package.json') ?? '{}'); pkgExports = JSON.stringify([j.main, j.module, j.exports, j.bin, j.types, j.browser]) } catch { /* not JSON: no exports to honour */ }
+  // files run by package.json scripts ("tsx src/bot.ts", "node server/db/migrate.js") are entry points too
+  const scripts: string[] = []
+  for (const [p, t] of input.texts) {
+    if (!/(^|\/)package\.json$/.test(p)) continue
+    try { scripts.push(...Object.values<string>(JSON.parse(t).scripts ?? {}).filter((s) => typeof s === 'string')) } catch { /* not JSON */ }
+  }
+  const runByScript = (path: string) => { const tail = path.split('/').slice(-2).join('/'); return scripts.some((s) => s.includes(tail) || s.includes(path)) }
+  // Python files with a __main__ guard are scripts, not modules waiting to be imported
+  const isPyScript = (path: string) => path.endsWith('.py') && /__name__\s*==\s*["']__main__["']/.test(input.parsed[path]?.content ?? '')
+  // so are standalone Node scripts (a shebang, or reading process.argv / exiting the process)
+  const isNodeScript = (path: string) => /\.(mjs|cjs|js|ts)$/.test(path) && /^#!.*node|process\.argv|process\.exit\(/m.test(input.parsed[path]?.content ?? '')
   return input.nodes
     .filter((n) => ORPHAN_OK.test(n.id) && n.inDeg === 0 && !input.entryPoints.includes(n.id))
     .filter((n) => !['tests', 'docs', 'config'].includes(n.layer) && !isTestLike(n.id) && !ROUTED.test(n.id) && !pkgExports.includes(stemOf(n.id)))
+    .filter((n) => !runByScript(n.id) && !isPyScript(n.id) && !isNodeScript(n.id))
     .map((n) => n.id)
     .slice(0, 40)
 }

@@ -82,7 +82,9 @@ export function toVulnerability(rec: any, dep: Dependency): Vulnerability {
   }
   const dbSev = String(rec.database_specific?.severity ?? rec.affected?.[0]?.ecosystem_specific?.severity ?? '').toUpperCase()
   const fromDb: Severity | undefined = dbSev === 'CRITICAL' ? 'critical' : dbSev === 'HIGH' ? 'high' : dbSev === 'MODERATE' || dbSev === 'MEDIUM' ? 'medium' : dbSev === 'LOW' ? 'low' : undefined
-  const severity: Severity = cvss != null ? severityFromScore(cvss) : fromDb ?? 'medium'
+  const informational = String(rec.database_specific?.informational ?? rec.affected?.find((x: any) => x?.database_specific?.informational)?.database_specific?.informational ?? '')
+  const notice = informational === 'unmaintained' || informational === 'unsound' ? informational : informational ? 'notice' : undefined
+  const severity: Severity = notice === 'unmaintained' || notice === 'notice' ? 'low' : cvss != null ? severityFromScore(cvss) : fromDb ?? 'medium'
 
   const fixes: string[] = []
   for (const aff of rec.affected ?? []) {
@@ -93,7 +95,7 @@ export function toVulnerability(rec: any, dep: Dependency): Vulnerability {
   const aliases: string[] = rec.aliases ?? []
   const cve = aliases.find((x) => x.startsWith('CVE-'))
   return {
-    id: rec.id, aliases, severity, cvss, fixed,
+    id: rec.id, aliases, severity, cvss, fixed, notice,
     summary: rec.summary || (rec.details ? String(rec.details).split('\n')[0].slice(0, 200) : `${cve ?? rec.id} in ${dep.name}`),
     url: rec.id.startsWith('GHSA-') ? `https://github.com/advisories/${rec.id}` : `https://osv.dev/vulnerability/${rec.id}`,
     published: rec.published,
@@ -160,6 +162,16 @@ export function vulnFindings(results: DependencyVuln[], texts: Map<string, strin
     // dev-only packages (test runners, bundlers) do not ship to production: grade them down one step
     const down: Record<Severity, Severity> = { critical: 'high', high: 'medium', medium: 'low', low: 'low', info: 'info' }
     const severity: Severity = dep.dev ? down[worst.severity] : worst.severity
+    // RustSec and others publish "unmaintained" notices through OSV: worth knowing, but not a vulnerability
+    if (vulns.every((v) => v.notice === 'unmaintained')) {
+      return {
+        rule: 'unmaintained-dependency', kind: 'supply-chain' as const, severity: dep.direct && !dep.dev ? 'low' as const : 'info' as const, cwe: 1104, owasp: 'A06', confidence: 'high' as const,
+        title: `${dep.name} is no longer maintained`,
+        path: dep.source, line: idx + 1 || 1, snippet: `${dep.ecosystem} ${dep.name} ${dep.version}${dep.direct ? '' : ' (transitive)'}${dep.dev ? ' (dev only)' : ''}`,
+        message: `${worst.id}: ${worst.summary}. Nobody fixes bugs or security issues in it any more, so future problems will not be patched.`,
+        fix: `Plan a move to a maintained alternative${dep.direct ? '' : ' (it comes in through another package, so watch for that package to switch)'}. See ${worst.url}.`,
+      }
+    }
     return {
       rule: 'vulnerable-dependency', kind: 'supply-chain' as const, severity, cwe: 1395, owasp: 'A06', confidence: dep.exact ? 'high' as const : 'medium' as const,
       title: `${dep.name}@${dep.version} has ${vulns.length} known vulnerabilit${vulns.length > 1 ? 'ies' : 'y'}`,
@@ -169,3 +181,6 @@ export function vulnFindings(results: DependencyVuln[], texts: Map<string, strin
     }
   })
 }
+
+/** True when at least one advisory is a real vulnerability rather than an "unmaintained" notice. */
+export const hasRealVuln = (d: DependencyVuln) => d.vulns.some((v) => v.notice !== 'unmaintained' && v.notice !== 'notice')

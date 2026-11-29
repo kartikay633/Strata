@@ -21,7 +21,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { analyzeRepo, type RepoSource } from '../src/lib/analyze'
-import { checkVulnerabilities, vulnFindings } from '../src/lib/audit/osv'
+import { checkVulnerabilities, hasRealVuln, vulnFindings } from '../src/lib/audit/osv'
 import { mergedHealth, mergedSecurity, toJSON, toMarkdown, toSarif } from '../src/lib/audit/report'
 import { SEVERITIES, type DependencyVuln, type Finding, type Severity } from '../src/lib/audit/types'
 import { parseRepoInput } from '../src/lib/github'
@@ -123,13 +123,13 @@ try {
   if (process.env.GITHUB_OUTPUT) {
     fs.appendFileSync(process.env.GITHUB_OUTPUT, [
       `score=${health.score}`, `grade=${health.grade}`, `security-score=${sec.score}`, `security-grade=${sec.grade}`,
-      `critical=${sec.counts.critical}`, `high=${sec.counts.high}`, `vulnerable-dependencies=${vulns.length}`,
+      `critical=${sec.counts.critical}`, `high=${sec.counts.high}`, `vulnerable-dependencies=${vulns.filter(hasRealVuln).length}`,
     ].join('\n') + '\n')
   }
   log('')
   log(`${a.meta.owner}/${a.meta.name}: health ${health.grade} (${health.score}/100) · security ${sec.grade} (${sec.score}/100) · ${((Date.now() - t0) / 1000).toFixed(1)}s`)
   log(`  ${health.categories.map((c) => `${c.label} ${c.score}`).join(' · ')}`)
-  log(`  findings: ${SEVERITIES.map((s) => `${sec.counts[s]} ${s}`).join(', ')}${vulns.length ? ` · ${vulns.length} vulnerable dependencies` : ''}`)
+  log(`  findings: ${SEVERITIES.map((s) => `${sec.counts[s]} ${s}`).join(', ')}${vulns.some(hasRealVuln) ? ` · ${vulns.filter(hasRealVuln).length} vulnerable dependencies` : ''}${vulns.some((v) => !hasRealVuln(v)) ? ` · ${vulns.filter((v) => !hasRealVuln(v)).length} unmaintained` : ''}`)
 
   let fail = false
   if (failOn) {

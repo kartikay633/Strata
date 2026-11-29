@@ -37,7 +37,7 @@ const AUDIT_FILES: [RegExp, number][] = [
 ]
 const MAX_AUDIT_BYTES = 6_000_000
 
-const MANIFEST_RE = /(^|\/)(package\.json|requirements[^/]*\.txt|pyproject\.toml|setup\.py|go\.mod|Cargo\.toml|Gemfile|composer\.json|[tj]sconfig\.json)$/
+const MANIFEST_RE = /(^|\/)(package\.json|requirements[^/]*\.txt|pyproject\.toml|setup\.py|go\.mod|Cargo\.toml|Gemfile|composer\.json|[tj]sconfig[\w.-]*\.json)$/
 const PARSEABLE = new Set([...CODE_LANGS, 'CSS', 'SCSS', 'Less'])
 
 const ENTRY_RE = [

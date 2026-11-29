@@ -29,6 +29,8 @@ const CLI_PATH = /(^|\/)(scripts?|bin|cli|tools?|examples?|demo|benchmarks?|e2e|
 
 const SMELL_RULES: SmellRule[] = [
   { rule: 'debug-console', title: 'console.log left in source', severity: 'low', exts: JS_EXT, re: /\bconsole\.(?:log|debug|trace|dir)\s*\(/g, skipPaths: CLI_PATH,
+    // in Node servers and CLI scripts console output is the logging, not a leftover
+    check: (_m, text) => !/process\.(argv|exit|stdout)|\.listen\(|from ['"]node:|require\(['"](node:)?(fs|http|path|child_process)['"]\)|^#!.*node|createServer\(|express\(\)|WebSocketServer/m.test(text),
     message: 'Debug logging in shipped code leaks internal data to the browser console or server logs and adds noise.', fix: 'Remove it, or route through a logger with levels so debug output is off in production.' },
   { rule: 'debugger-statement', title: 'debugger statement', severity: 'medium', exts: JS_EXT, re: /(?:^|[;{}])[ \t]*debugger\b/gm,
     message: 'A debugger statement pauses execution whenever devtools are open.', fix: 'Delete it before committing; an ESLint no-debugger rule prevents this.' },
@@ -70,7 +72,12 @@ const SMELL_RULES: SmellRule[] = [
     check: (_m, text) => !/^package\s+main\b/m.test(text),
     message: 'Library code that panics crashes the caller\'s whole program instead of letting it handle the problem.', fix: 'Return an error instead.' },
   { rule: 'rust-unwrap', title: '.unwrap() can panic', severity: 'low', exts: /^rs$/, re: /\.unwrap\s*\(\s*\)/g,
-    check: (_m, text) => (text.match(/\.unwrap\s*\(\s*\)/g)?.length ?? 0) >= 5 && !/#\[cfg\(test\)\]/.test(text.slice(0, 400)),
+    // only unwraps outside the file's #[cfg(test)] module count: in tests, unwrap is the idiomatic way to fail
+    check: (m, text) => {
+      const cut = text.search(/#\[cfg\(test\)\]/)
+      const prod = cut === -1 ? text : text.slice(0, cut)
+      return (cut === -1 || m.index! < cut) && (prod.match(/\.unwrap\s*\(\s*\)/g)?.length ?? 0) >= 5
+    },
     message: 'unwrap() panics on None/Err. Used widely, it turns recoverable errors into crashes.', fix: 'Propagate with ? or handle the error; use expect("reason") where a panic really is a bug.' },
   { rule: 'rust-todo', title: 'todo!() / unimplemented!() in code', severity: 'medium', exts: /^rs$/, re: /\b(?:todo|unimplemented)!\s*\(/g,
     message: 'These panic at runtime if the code path is reached.', fix: 'Implement the branch or return an error.' },

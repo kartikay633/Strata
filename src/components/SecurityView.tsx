@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { securityPrompt } from '../lib/ai'
 import { ECOSYSTEM_LABEL } from '../lib/audit/deps'
+import { hasRealVuln } from '../lib/audit/osv'
 import { mergedSecurity } from '../lib/audit/report'
 import { OWASP, SEVERITIES, SEVERITY_META, type Finding, type FindingKind, type Severity } from '../lib/audit/types'
 import type { Analysis } from '../lib/types'
@@ -228,7 +229,7 @@ function DepPanel({ a, vulns, onOpen }: { a: Analysis; vulns: VulnState; onOpen:
                   {vs.length > 3 && <span className="faint">+{vs.length - 3}</span>}
                   <span className="dep-sum">{vs[0].summary}</span>
                 </span>
-                <span><SevPill s={vs[0].severity} />{vs[0].cvss != null && <span className="faint mono" style={{ fontSize: 11, marginLeft: 6 }}>{vs[0].cvss.toFixed(1)}</span>}</span>
+                <span>{hasRealVuln({ dep, vulns: vs }) ? <SevPill s={vs[0].severity} /> : <span className="count-chip">Unmaintained</span>}{vs[0].cvss != null && <span className="faint mono" style={{ fontSize: 11, marginLeft: 6 }}>{vs[0].cvss.toFixed(1)}</span>}</span>
                 <span className="mono" style={{ color: fixed ? 'var(--ok)' : 'var(--faint)' }}>{fixed ?? '—'}</span>
               </div>
             )

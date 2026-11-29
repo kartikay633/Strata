@@ -94,6 +94,8 @@ export interface Vulnerability {
   aliases: string[]
   summary: string
   severity: Severity
+  /** set for advisories that are notices rather than vulnerabilities (e.g. RustSec "unmaintained") */
+  notice?: 'unmaintained' | 'unsound' | 'notice'
   /** CVSS base score when a vector was published */
   cvss?: number
   fixed?: string

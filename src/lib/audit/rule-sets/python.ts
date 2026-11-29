@@ -11,10 +11,11 @@ export const PYTHON_RULES: CodeRule[] = [
     fix: 'Use ast.literal_eval for literals, json.loads for data, or an explicit dispatch dictionary.',
   },
   {
-    id: 'py-pickle', title: 'Untrusted data deserialized with pickle', severity: 'medium', cwe: 502, owasp: 'A08', exts: PY,
+    id: 'py-pickle', title: 'Pickle-based file loaded', severity: 'low', cwe: 502, owasp: 'A08', exts: PY,
     re: /\b(?:c?[Pp]ickle|dill|joblib|shelve|_pickle)\.(?:loads?|Unpickler|open)\s*\(/g, confidence: 'medium',
-    refine: ({ line }) => (USER_INPUT.test(line) || /request|recv\(|urlopen/.test(line) ? 'critical' : undefined),
-    message: 'Unpickling runs code chosen by whoever made the file. Loading a pickle from a user, an upload or the network gives them code execution.',
+    // loading a model file your own pipeline wrote is normal; it is dangerous when the file can come from someone else
+    refine: ({ line }) => (USER_INPUT.test(line) || /request|recv\(|urlopen|upload|download|requests\.get|\.content\b/.test(line) ? 'critical' : undefined),
+    message: 'Unpickling runs code chosen by whoever made the file. That is fine for model files your own pipeline wrote, but loading one from a user, an upload or the network gives them code execution.',
     fix: 'Use JSON, msgpack or protobuf for data you did not produce. For ML models, prefer safetensors or verify a signature first.',
   },
   {

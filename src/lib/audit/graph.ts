@@ -80,6 +80,23 @@ export function runtimeLinks(links: GraphLink[], parsed: Record<string, ParsedFi
     for (const v of values) types.delete(v)
     if (types.size) typeOnly.set(pf.path, types)
   }
-  const stem = (p: string) => { const s = p.split('/').pop()!.replace(/\.[^.]+$/, ''); return s === 'index' ? p.split('/').slice(-2, -1)[0] : s }
-  return links.filter((l) => !typeOnly.get(l.source)?.has(stem(l.target)))
+  const stem = (p: string) => { const s = p.split('/').pop()!.replace(/\.[^.]+$/, ''); return s === 'index' || s === '__init__' ? p.split('/').slice(-2, -1)[0] : s }
+  return links.filter((l) =>
+    // load-order cycles only bite in module systems that execute imports eagerly; in Rust, Go, Java or
+    // Kotlin, modules in one crate/package referring to each other is normal and compiles fine
+    CYCLE_LANGS.test(l.source) && CYCLE_LANGS.test(l.target)
+    && !typeOnly.get(l.source)?.has(stem(l.target))
+    && !(l.source.endsWith('.py') && onlyLocalPyImport(parsed[l.source]?.content ?? '', stem(l.target))))
+}
+
+const CYCLE_LANGS = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts|vue|svelte|py)$/
+
+/**
+ * Python: an import placed inside a function runs only when the function is called, which is the usual way
+ * to break a circular import on purpose. True when every import of `mod` in `src` is indented.
+ */
+export function onlyLocalPyImport(src: string, mod: string): boolean {
+  const re = new RegExp(`^([ \\t]*)(?:from\\s+[\\w.]*\\b${mod}\\b[\\w.]*\\s+import|import\\s+[\\w.]*\\b${mod}\\b)`, 'gm')
+  const hits = [...src.matchAll(re)]
+  return hits.length > 0 && hits.every((m) => m[1].length > 0)
 }
