@@ -1,4 +1,3 @@
-import Anthropic from '@anthropic-ai/sdk'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AIError, answerCache, readKey, saveKey, streamExplain } from '../lib/ai'
@@ -140,7 +139,7 @@ export function AIAnswer({ a, cacheKey, title, prompt, effort = 'low', autoStart
       answerCache.set(cacheKey, acc)
       setState('done')
     } catch (e) {
-      if (e instanceof Anthropic.APIUserAbortError || c.signal.aborted) return
+      if (c.signal.aborted || (e instanceof Error && e.name === 'APIUserAbortError')) return
       setErr(e instanceof AIError ? e.message : String(e))
       setState('error')
     }

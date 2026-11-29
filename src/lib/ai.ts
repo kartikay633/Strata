@@ -1,4 +1,4 @@
-import Anthropic from '@anthropic-ai/sdk'
+import type Anthropic from '@anthropic-ai/sdk'
 import { LAYER_BY_ID } from './knowledge'
 import type { Analysis } from './types'
 import type { Hit } from './search'
@@ -18,12 +18,20 @@ export function saveKey(k: string) {
   window.dispatchEvent(new Event('strata:key'))
 }
 
+// The SDK is loaded on first use, so visitors who never turn AI on do not download it.
+let sdk: typeof import('@anthropic-ai/sdk').default | null = null
+async function loadSdk() {
+  if (!sdk) sdk = (await import('@anthropic-ai/sdk')).default
+  return sdk
+}
+
 let client: Anthropic | null = null
 let clientKey = ''
-function getClient(key: string) {
+async function getClient(key: string) {
+  const SDK = await loadSdk()
   if (!client || clientKey !== key) {
     // The key is the user's own and is sent only to api.anthropic.com from their browser.
-    client = new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true })
+    client = new SDK({ apiKey: key, dangerouslyAllowBrowser: true })
     clientKey = key
   }
   return client
@@ -127,7 +135,8 @@ export class AIError extends Error {
 export async function streamExplain(a: Analysis, userPrompt: string, effort: 'low' | 'medium', h: StreamHandlers) {
   const key = readKey()
   if (!key) throw new AIError('Add your Anthropic API key to use AI explanations.', 'auth')
-  const stream = getClient(key).beta.messages.stream(
+  const Anthropic = await loadSdk()
+  const stream = (await getClient(key)).beta.messages.stream(
     {
       model: MODEL,
       max_tokens: 16000,
