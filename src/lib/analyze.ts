@@ -61,6 +61,12 @@ export async function analyzeRepo(
 ): Promise<Analysis> {
   const prog: ScanProgress = { stage: 0, label: 'Connecting to GitHub', discovered: 0, parsed: 0, toParse: 0, imports: 0, recent: [] }
   const emit = (patch: Partial<ScanProgress> = {}) => { Object.assign(prog, patch); onProgress({ ...prog, recent: [...prog.recent] }) }
+  // the counters animate in the browser; the CLI, tests and accuracy harness (which pass a source) skip the pauses
+  const pause = (ms: number) => (source ? Promise.resolve() : new Promise((r) => setTimeout(r, ms)))
+  const tick = async (steps: number, ms: number, set: (fraction: number) => Partial<ScanProgress>) => {
+    if (source) { emit(set(1)); return }
+    for (let i = 1; i <= steps; i++) { emit(set(i / steps)); await pause(ms) }
+  }
   emit()
 
   /* 1. Fetch repo + tree */
@@ -70,36 +76,99 @@ export async function analyzeRepo(
   /* 2. Map the tree */
   emit({ stage: 1, label: 'Mapping the file tree' })
   const allPaths = rawTree.filter((t) => t.type === 'blob').map((t) => t.path)
-  let files: FileEntry[] = []
-  for (const item of rawTree) {
-    if (item.type !== 'blob') continue
-    const p = item.path
-    if (IGNORED_DIRS.some((d) => p.startsWith(d) || p.includes('/' + d))) continue
-    if (IGNORED_FILES.some((re) => re.test(p))) continue
-    const fname = p.split('/').pop()!
-    const ext = fname.includes('.') ? fname.split('.').pop()!.toLowerCase() : ''
-    const lang = LANG_BY_EXT[ext] ?? (/^(Dockerfile|Makefile|Procfile)$/.test(fname) ? 'Config' : 'Other')
-    files.push({ path: p, name: fname, dir: dirname(p), ext, size: item.size ?? 0, lang, layer: classifyLayer(p, lang) })
-  }
-  // Huge repos: keep the most central files instead of the first N in alphabetical order.
-  const totalFiles = files.length
-  if (files.length > MAX_TREE_FILES) {
-    const keep = new Set(
-      files.map((f, i) => ({ f, i, k: (PARSEABLE.has(f.lang) ? 0 : 3) + centrality(f) }))
-        .sort((x, y) => x.k - y.k || x.i - y.i).slice(0, MAX_TREE_FILES).map((x) => x.f),
-    )
-    files = files.filter((f) => keep.has(f))
-  }
-  // animate discovery count
-  for (let i = 1; i <= 12; i++) {
-    emit({ discovered: Math.round((files.length * i) / 12) })
-    await new Promise((r) => setTimeout(r, 35))
-  }
+  const { files, totalFiles } = mapTree(rawTree)
+  await tick(12, 35, (k) => ({ discovered: Math.round(files.length * k) }))
 
   /* 3. Choose + read files */
   emit({ stage: 2, label: 'Reading source files' })
-  const fileByPathEarly = new Map(files.map((f) => [f.path, f]))
-  const depth = (p: string) => p.split('/').length
+  const plan = chooseReads(files, rawTree)
+  emit({ toParse: plan.toRead.length })
+  const contents = new Map<string, string>()
+  let done = 0
+  await pool(plan.toRead, 16, async (f) => {
+    const text = source ? await source.raw(meta, f.path) : await fetchRaw(meta, f.path, token, isPrivate)
+    if (text != null) contents.set(f.path, text)
+    done++
+    prog.recent = [{ path: f.path, lang: f.lang }, ...prog.recent].slice(0, 7)
+    if (done % 2 === 0 || done === plan.toRead.length) emit({ parsed: done })
+  })
+
+  /* 4. Resolve imports */
+  emit({ stage: 3, label: 'Tracing imports' })
+  const ctx = buildResolveCtx(files, plan.extras, contents)
+  const parsed = parseAll(plan.candidates, contents, ctx)
+  const importCount = Object.values(parsed).reduce((s, p) => s + p.imports.length, 0)
+  await tick(10, 40, (k) => ({ imports: Math.round(importCount * k) }))
+  // keep content for non-code files too (readme, manifests, CI config) so the inspector can show them
+  for (const f of [...plan.extras, ...(plan.readme ? [plan.readme] : []), ...plan.auditReads.filter((x) => !LOCKFILE.test(x.path) && ctx.files.has(x.path))]) {
+    const text = contents.get(f.path)
+    if (text != null && !parsed[f.path]) parsed[f.path] = { path: f.path, lines: text.split('\n').length, imports: [], externals: [], symbols: [], content: text }
+  }
+
+  /* 5. Architecture */
+  emit({ stage: 4, label: 'Detecting architecture' })
+  const fileByPath = new Map(files.map((f) => [f.path, f]))
+  const { nodes, links } = buildGraph(parsed, fileByPath)
+  const layerCounts = Object.fromEntries(LAYERS.map((l) => [l.id, 0])) as Record<LayerId, number>
+  for (const f of files) layerCounts[f.layer]++
+  const stack = detectStack(files, contents)
+  const entries = findEntryPoints(files, contents.get('package.json'), ctx.files)
+  const folders = folderInsights(files)
+  const externals = externalsOf(parsed)
+  const readmeText = plan.readme ? contents.get(plan.readme.path) ?? null : null
+  const tour = buildTour({ readmePath: plan.readme?.path, readmeText, stack, entries, nodes, parsed, layerCounts, folders, extras: plan.extras.map((e) => e.path), externals })
+
+  /* 6. Audit */
+  emit({ stage: 5, label: 'Auditing security & code health' })
+  await pause(30)
+  const security = scanSecurity({ files, texts: contents, allPaths, stack })
+  emit({ findings: security.findings.length })
+  const health = analyzeHealth({
+    files, parsed, nodes, links, entryPoints: entries, stack, readme: readmeText, texts: contents, allPaths, security,
+    partial: plan.candidates.length < plan.parseable.length,
+  })
+
+  await pause(450)
+  emit({ stage: 6, label: 'Ready' })
+
+  return {
+    meta, files, parsed, languages: languagesOf(files), stack, tree: buildTree(files, meta.name), nodes, links,
+    layerFlows: layerFlowsOf(links, nodes), layerCounts, folders, entryPoints: entries, keyFiles: rankKeyFiles(nodes, parsed, entries),
+    externals, tour, readme: readmeText, totalLines: Object.values(parsed).reduce((s, p) => s + p.lines, 0),
+    limits: { totalFiles, mappedFiles: files.length, codeFiles: plan.parseable.length, parsedFiles: plan.candidates.length },
+    audit: { security, health, deps: extractDependencies(contents) }, allPaths,
+  }
+}
+
+/* ---------------- pipeline stages ---------------- */
+
+const LOCKFILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|poetry\.lock|Pipfile\.lock|Cargo\.lock|Gemfile\.lock|composer\.lock)$/
+const depth = (p: string) => p.split('/').length
+const inIgnoredDir = (p: string) => IGNORED_DIRS.some((d) => p.startsWith(d) || p.includes('/' + d))
+
+function entryFor(path: string, size: number): FileEntry {
+  const fname = path.split('/').pop()!
+  const ext = fname.includes('.') ? fname.split('.').pop()!.toLowerCase() : ''
+  const lang = LANG_BY_EXT[ext] ?? (/^(Dockerfile|Makefile|Procfile)$/.test(fname) ? 'Config' : 'Other')
+  return { path, name: fname, dir: dirname(path), ext, size, lang, layer: classifyLayer(path, lang) }
+}
+
+/** Turn the raw git tree into mapped files, keeping the most central ones in huge repos. */
+function mapTree(rawTree: RawTreeItem[]): { files: FileEntry[]; totalFiles: number } {
+  const all = rawTree
+    .filter((t) => t.type === 'blob' && !inIgnoredDir(t.path) && !IGNORED_FILES.some((re) => re.test(t.path)))
+    .map((t) => entryFor(t.path, t.size ?? 0))
+  if (all.length <= MAX_TREE_FILES) return { files: all, totalFiles: all.length }
+  // keep the most central files instead of the first N in alphabetical order
+  const keep = new Set(
+    all.map((f, i) => ({ f, i, k: (PARSEABLE.has(f.lang) ? 0 : 3) + centrality(f) }))
+      .sort((x, y) => x.k - y.k || x.i - y.i).slice(0, MAX_TREE_FILES).map((x) => x.f),
+  )
+  return { files: all.filter((f) => keep.has(f)), totalFiles: all.length }
+}
+
+/** Decide what to download: central source files, manifests, the README and the audit's config/lock files. */
+function chooseReads(files: FileEntry[], rawTree: RawTreeItem[]) {
   const parseable = files.filter((f) => PARSEABLE.has(f.lang) && f.size < MAX_PARSE_BYTES && !/\.d\.ts$/.test(f.path))
   const candidates = [...parseable]
     .sort((a, b) => centrality(a) - centrality(b) || depth(a.path) - depth(b.path) || a.size - b.size)
@@ -107,168 +176,141 @@ export async function analyzeRepo(
   const extras = files.filter((f) => MANIFEST_RE.test(f.path) && depth(f.path) <= 3).slice(0, 14)
   const readme = files.find((f) => /^readme(\.(md|mdx|rst|txt))?$/i.test(f.path))
   // audit inputs come from the raw tree, because lockfiles and env files are not part of the mapped files
-  const auditReads: FileEntry[] = []
-  const blobs = rawTree.filter((t) => t.type === 'blob' && !IGNORED_DIRS.some((d) => t.path.startsWith(d) || t.path.includes('/' + d)))
+  const mapped = new Map(files.map((f) => [f.path, f]))
+  const blobs = rawTree.filter((t) => t.type === 'blob' && !inIgnoredDir(t.path))
   const pick = (re: RegExp, max: number) => blobs.filter((t) => re.test(t.path) && (t.size ?? 0) < MAX_AUDIT_BYTES).slice(0, max)
-  for (const t of [...pick(DEP_FILES, 12), ...AUDIT_FILES.flatMap(([re, max]) => pick(re, max))]) {
-    const name = t.path.split('/').pop()!
-    auditReads.push(fileByPathEarly.get(t.path) ?? { path: t.path, name, dir: dirname(t.path), ext: name.includes('.') ? name.split('.').pop()!.toLowerCase() : '', size: t.size ?? 0, lang: 'Config', layer: 'config' })
-  }
+  const auditReads = [...pick(DEP_FILES, 12), ...AUDIT_FILES.flatMap(([re, max]) => pick(re, max))]
+    .map((t) => mapped.get(t.path) ?? { ...entryFor(t.path, t.size ?? 0), lang: 'Config', layer: 'config' as const })
   const toRead = [...new Map([...candidates, ...extras, ...(readme ? [readme] : []), ...auditReads].map((f) => [f.path, f])).values()]
-  emit({ toParse: toRead.length })
+  return { parseable, candidates, extras, readme, auditReads, toRead }
+}
 
-  const contents = new Map<string, string>()
-  let done = 0
-  await pool(toRead, 16, async (f) => {
-    const text = source ? await source.raw(meta, f.path) : await fetchRaw(meta, f.path, token, isPrivate)
-    if (text != null) contents.set(f.path, text)
-    done++
-    prog.recent = [{ path: f.path, lang: f.lang }, ...prog.recent].slice(0, 7)
-    if (done % 2 === 0 || done === toRead.length) emit({ parsed: done })
-  })
-
-  /* 4. Resolve imports */
-  emit({ stage: 3, label: 'Tracing imports' })
-  const fileSet = new Set(files.map((f) => f.path))
+/** Everything import resolution needs: file indexes, tsconfig/package aliases, Go module and Python roots. */
+function buildResolveCtx(files: FileEntry[], extras: FileEntry[], contents: Map<string, string>): ResolveCtx {
   const byBasename = new Map<string, string[]>()
   const dirFiles = new Map<string, string[]>()
   for (const f of files) {
     byBasename.set(f.name, [...(byBasename.get(f.name) ?? []), f.path])
     dirFiles.set(f.dir, [...(dirFiles.get(f.dir) ?? []), f.path])
   }
-  const goModFile = files.find((f) => f.path === 'go.mod')
-  const goModule = goModFile ? contents.get(goModFile.path)?.match(/^module\s+(\S+)/m)?.[1] ?? null : null
+  const goModule = contents.get('go.mod')?.match(/^module\s+(\S+)/m)?.[1] ?? null
+  const pyRoots = ['', 'src', 'lib', ...files.filter((f) => /(^|\/)(setup\.py|pyproject\.toml)$/.test(f.path) && f.dir).map((f) => f.dir)]
+  const pyFiles = files.filter((f) => f.ext === 'py')
+  const pyTops = new Set<string>()
+  for (const f of pyFiles) {
+    for (const r of pyRoots) {
+      if (r && !f.path.startsWith(r + '/')) continue
+      pyTops.add((r ? f.path.slice(r.length + 1) : f.path).split('/')[0].replace(/\.py$/, ''))
+    }
+  }
+  const pyAnywhere = new Set(pyFiles.flatMap((f) => [f.name.replace(/\.py$/, ''), ...(f.name === '__init__.py' ? [f.dir.split('/').pop()!] : [])]))
+  return { files: new Set(files.map((f) => f.path)), byBasename, goModule, jsAliases: jsAliasesFrom(extras, contents), pyRoots, pyTops, pyAnywhere, dirFiles }
+}
 
-  const jsAliases: ResolveCtx['jsAliases'] = []
+/** Path aliases from tsconfig/jsconfig `paths` + `baseUrl`, monorepo package names and common conventions. */
+function jsAliasesFrom(extras: FileEntry[], contents: Map<string, string>): ResolveCtx['jsAliases'] {
+  const out: ResolveCtx['jsAliases'] = []
   for (const f of extras) {
     const text = contents.get(f.path)
     if (!text) continue
-    if (/[tj]sconfig\.json$/.test(f.path)) {
-      try {
-        const json = parseJsonc(text)
-        const baseUrl: string | undefined = json.compilerOptions?.baseUrl
-        const base = joinPath(f.dir, baseUrl ?? '.')
-        for (const [k, v] of Object.entries<string[]>(json.compilerOptions?.paths ?? {})) {
-          const prefix = k.replace(/\*$/, '')
-          for (const t of v) jsAliases.push({ prefix, target: joinPath(base, t.replace(/\*$/, '')) })
-        }
-        // with baseUrl, bare specifiers like 'types' or 'lib/db' may be repo files
-        if (baseUrl !== undefined) jsAliases.push({ prefix: '', target: base })
-      } catch { /* ignore malformed tsconfig */ }
-    }
+    if (/[tj]sconfig\.json$/.test(f.path)) out.push(...tsconfigAliases(f.dir, text))
     if (/package\.json$/.test(f.path)) {
       try {
         const pkgName = JSON.parse(text).name
         const base = f.dir ? f.dir + '/' : ''
-        if (pkgName) jsAliases.push(
+        if (pkgName) out.push(
           { prefix: pkgName + '/', target: base + 'src' }, { prefix: pkgName + '/', target: f.dir },
           { prefix: pkgName, target: base + 'src' }, { prefix: pkgName, target: f.dir },
         )
-      } catch { /* ignore */ }
+      } catch { /* malformed package.json: no package alias */ }
     }
   }
-  jsAliases.push({ prefix: '@/', target: 'src' }, { prefix: '~/', target: 'src' }, { prefix: '@/', target: '' }, { prefix: 'src/', target: 'src' })
+  out.push({ prefix: '@/', target: 'src' }, { prefix: '~/', target: 'src' }, { prefix: '@/', target: '' }, { prefix: 'src/', target: 'src' })
+  return out
+}
 
-  const pyRoots = ['', 'src', 'lib', ...files.filter((f) => /(^|\/)(setup\.py|pyproject\.toml)$/.test(f.path) && f.dir).map((f) => f.dir)]
-  const pyTops = new Set<string>()
-  for (const f of files) {
-    if (f.ext !== 'py') continue
-    for (const r of pyRoots) {
-      if (r && !f.path.startsWith(r + '/')) continue
-      const rest = r ? f.path.slice(r.length + 1) : f.path
-      pyTops.add(rest.split('/')[0].replace(/\.py$/, ''))
+function tsconfigAliases(dir: string, text: string): ResolveCtx['jsAliases'] {
+  try {
+    const json = parseJsonc(text)
+    const baseUrl: string | undefined = json.compilerOptions?.baseUrl
+    const base = joinPath(dir, baseUrl ?? '.')
+    const out: ResolveCtx['jsAliases'] = []
+    for (const [k, v] of Object.entries<string[]>(json.compilerOptions?.paths ?? {})) {
+      const prefix = k.replace(/\*$/, '')
+      for (const t of v) out.push({ prefix, target: joinPath(base, t.replace(/\*$/, '')) })
     }
-  }
+    // with baseUrl, bare specifiers like 'types' or 'lib/db' may be repo files
+    if (baseUrl !== undefined) out.push({ prefix: '', target: base })
+    return out
+  } catch { return [] /* malformed tsconfig */ }
+}
 
-  const pyAnywhere = new Set(files.filter((f) => f.ext === 'py').flatMap((f) => [f.name.replace(/\.py$/, ''), ...(f.name === '__init__.py' ? [f.dir.split('/').pop()!] : [])]))
-  const ctx: ResolveCtx = { files: fileSet, byBasename, goModule, jsAliases, pyRoots, pyTops, pyAnywhere, dirFiles }
+function parseAll(candidates: FileEntry[], contents: Map<string, string>, ctx: ResolveCtx): Record<string, ParsedFile> {
   const parsed: Record<string, ParsedFile> = {}
-  let importCount = 0
-  const fileByPath = new Map(files.map((f) => [f.path, f]))
   for (const f of candidates) {
     const text = contents.get(f.path)
-    if (text == null) continue
-    const pf = buildParsed(f.path, f.ext, text, ctx)
-    parsed[f.path] = pf
-    importCount += pf.imports.length
+    if (text != null) parsed[f.path] = buildParsed(f.path, f.ext, text, ctx)
   }
-  for (let i = 1; i <= 10; i++) {
-    emit({ imports: Math.round((importCount * i) / 10) })
-    await new Promise((r) => setTimeout(r, 40))
-  }
-  // keep content for non-code extras too (readme, manifests) so the inspector can show them
-  const LOCKFILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|poetry\.lock|Pipfile\.lock|Cargo\.lock|Gemfile\.lock|composer\.lock)$/
-  for (const f of [...extras, ...(readme ? [readme] : []), ...auditReads.filter((x) => !LOCKFILE.test(x.path) && fileSet.has(x.path))]) {
-    const text = contents.get(f.path)
-    if (text != null && !parsed[f.path]) parsed[f.path] = { path: f.path, lines: text.split('\n').length, imports: [], externals: [], symbols: [], content: text }
-  }
+  return parsed
+}
 
-  /* 5. Architecture */
-  emit({ stage: 4, label: 'Detecting architecture' })
-
-  // graph
+function buildGraph(parsed: Record<string, ParsedFile>, fileByPath: Map<string, FileEntry>): { nodes: GraphNode[]; links: GraphLink[] } {
   const nodeMap = new Map<string, GraphNode>()
+  for (const pf of Object.values(parsed)) {
+    const f = fileByPath.get(pf.path)
+    if (f && PARSEABLE.has(f.lang)) nodeMap.set(pf.path, { id: pf.path, layer: f.layer, group: groupOf(pf.path), inDeg: 0, outDeg: 0 })
+  }
   const links: GraphLink[] = []
   for (const pf of Object.values(parsed)) {
-    const f = fileByPath.get(pf.path)!
-    if (!PARSEABLE.has(f.lang)) continue
-    nodeMap.set(pf.path, { id: pf.path, layer: f.layer, group: groupOf(pf.path), inDeg: 0, outDeg: 0 })
-  }
-  for (const pf of Object.values(parsed)) {
-    if (!nodeMap.has(pf.path)) continue
+    const from = nodeMap.get(pf.path)
+    if (!from) continue
     for (const t of pf.imports) {
-      if (!nodeMap.has(t)) continue
+      const to = nodeMap.get(t)
+      if (!to) continue
       links.push({ source: pf.path, target: t })
-      nodeMap.get(pf.path)!.outDeg++
-      nodeMap.get(t)!.inDeg++
+      from.outDeg++
+      to.inDeg++
     }
   }
-  const nodes = [...nodeMap.values()]
+  return { nodes: [...nodeMap.values()], links }
+}
 
-  // layer flows
+function layerFlowsOf(links: GraphLink[], nodes: GraphNode[]): Analysis['layerFlows'] {
+  const layerOf = new Map(nodes.map((n) => [n.id, n.layer]))
   const flowMap = new Map<string, number>()
   for (const l of links) {
-    const a = nodeMap.get(l.source)!.layer
-    const b = nodeMap.get(l.target)!.layer
-    if (a === b) continue
-    flowMap.set(`${a}>${b}`, (flowMap.get(`${a}>${b}`) ?? 0) + 1)
+    const a = layerOf.get(l.source)!, b = layerOf.get(l.target)!
+    if (a !== b) flowMap.set(`${a}>${b}`, (flowMap.get(`${a}>${b}`) ?? 0) + 1)
   }
-  const layerFlows = [...flowMap.entries()].map(([k, count]) => {
+  return [...flowMap.entries()].map(([k, count]) => {
     const [from, to] = k.split('>') as [LayerId, LayerId]
     return { from, to, count }
   }).sort((a, b) => b.count - a.count)
+}
 
-  const layerCounts = Object.fromEntries(LAYERS.map((l) => [l.id, 0])) as Record<LayerId, number>
-  for (const f of files) layerCounts[f.layer]++
-
-  // languages (by bytes of real source files, computed locally to save an API call)
-  const LANG_OK = new Set([...PARSEABLE, 'HTML', 'Shell', 'SQL', 'GraphQL', 'Prisma', 'Terraform'])
-  const languages = aggregate(files.filter((f) => (LANG_OK.has(f.lang) && f.layer !== 'docs') || f.lang === 'MDX'), (f) => f.lang, (f) => f.size)
-    .map(([n, bytes]) => ({ name: n, bytes }))
+/** Language mix by bytes of real source files, computed locally to save an API call. */
+const LANG_OK = new Set([...PARSEABLE, 'HTML', 'Shell', 'SQL', 'GraphQL', 'Prisma', 'Terraform'])
+function languagesOf(files: FileEntry[]): Analysis['languages'] {
+  return aggregate(files.filter((f) => (LANG_OK.has(f.lang) && f.layer !== 'docs') || f.lang === 'MDX'), (f) => f.lang, (f) => f.size)
+    .map(([n, bytes]) => ({ name: n, bytes, color: langColor(n) }))
     .sort((a, b) => b.bytes - a.bytes)
-    .map((l) => ({ ...l, color: langColor(l.name) }))
+}
 
-  // stack
-  const stack = detectStack(files, contents)
-
-  // entry points
-  const pkgJson = contents.get('package.json')
-  const entryPoints = new Set<string>()
+function findEntryPoints(files: FileEntry[], pkgJson: string | undefined, fileSet: Set<string>): string[] {
+  const found = new Set<string>()
   if (pkgJson) {
     try {
       const pkg = JSON.parse(pkgJson)
       const cands = [pkg.main, pkg.module, ...(typeof pkg.bin === 'string' ? [pkg.bin] : Object.values(pkg.bin ?? {}))]
-      for (const c of cands) if (typeof c === 'string') {
-        const p = c.replace(/^\.\//, '')
-        if (fileSet.has(p)) entryPoints.add(p)
-      }
-    } catch { /* ignore */ }
+      for (const c of cands) if (typeof c === 'string' && fileSet.has(c.replace(/^\.\//, ''))) found.add(c.replace(/^\.\//, ''))
+    } catch { /* malformed package.json: fall back to file-name conventions */ }
   }
-  for (const f of files) if (f.layer !== 'tests' && f.layer !== 'docs' && ENTRY_RE.some((re) => re.test(f.path)) && PARSEABLE.has(f.lang)) entryPoints.add(f.path)
-  const entries = [...entryPoints].sort((a, b) => depth(a) - depth(b)).slice(0, 6)
+  for (const f of files) if (f.layer !== 'tests' && f.layer !== 'docs' && PARSEABLE.has(f.lang) && ENTRY_RE.some((re) => re.test(f.path))) found.add(f.path)
+  return [...found].sort((a, b) => depth(a) - depth(b)).slice(0, 6)
+}
 
-  // key files
-  const keyFiles: KeyFile[] = nodes.map((n) => {
+function rankKeyFiles(nodes: GraphNode[], parsed: Record<string, ParsedFile>, entries: string[]): KeyFile[] {
+  return nodes.map((n) => {
     const pf = parsed[n.id]
     const reasons: string[] = []
     let score = (n.inDeg * 3 + n.outDeg * 0.6 + Math.log10(pf.lines + 1)) * (n.layer === 'tests' || n.layer === 'docs' ? 0.35 : 1)
@@ -279,40 +321,12 @@ export async function analyzeRepo(
     if (pf.symbols.length >= 8) reasons.push(`Defines ${pf.symbols.length} symbols`)
     return { path: n.id, score, reasons }
   }).filter((k) => k.reasons.length).sort((a, b) => b.score - a.score).slice(0, 12)
+}
 
-  // folders
-  const folders = folderInsights(files)
-
-  // externals
-  const extCount = new Map<string, number>()
-  for (const pf of Object.values(parsed)) for (const e of pf.externals) extCount.set(e, (extCount.get(e) ?? 0) + 1)
-  const externals = [...extCount.entries()].map(([n, count]) => ({ name: n, count })).sort((a, b) => b.count - a.count).slice(0, 24)
-
-  const readmeText = readme ? contents.get(readme.path) ?? null : null
-  const totalLines = Object.values(parsed).reduce((s, p) => s + p.lines, 0)
-
-  const tour = buildTour({ readmePath: readme?.path, readmeText, stack, entries, nodes, parsed, layerCounts, folders, extras: extras.map((e) => e.path), externals })
-
-  /* 6. Audit */
-  emit({ stage: 5, label: 'Auditing security & code health' })
-  await new Promise((r) => setTimeout(r, 30))
-  const security = scanSecurity({ files, texts: contents, allPaths, stack })
-  emit({ findings: security.findings.length })
-  const deps = extractDependencies(contents)
-  const health = analyzeHealth({
-    files, parsed, nodes, links, entryPoints: entries, stack, readme: readmeText, texts: contents, allPaths, security,
-    partial: candidates.length < parseable.length,
-  })
-
-  await new Promise((r) => setTimeout(r, 450))
-  emit({ stage: 6, label: 'Ready' })
-
-  return {
-    meta, files, parsed, languages, stack, tree: buildTree(files, meta.name), nodes, links, layerFlows, layerCounts,
-    folders, entryPoints: entries, keyFiles, externals, tour, readme: readmeText, totalLines,
-    limits: { totalFiles, mappedFiles: files.length, codeFiles: parseable.length, parsedFiles: candidates.length },
-    audit: { security, health, deps }, allPaths,
-  }
+function externalsOf(parsed: Record<string, ParsedFile>): Analysis['externals'] {
+  const count = new Map<string, number>()
+  for (const pf of Object.values(parsed)) for (const e of pf.externals) count.set(e, (count.get(e) ?? 0) + 1)
+  return [...count.entries()].map(([n, c]) => ({ name: n, count: c })).sort((a, b) => b.count - a.count).slice(0, 24)
 }
 
 /* ---------------- helpers ---------------- */
