@@ -10,6 +10,10 @@
  *   --fail-on <severity>     exit 1 if any finding is at or above: critical|high|medium|low
  *   --min-score <n>          exit 1 if the overall health score is below n
  *   --no-osv                 skip the OSV.dev dependency vulnerability lookup
+ *   --summary <file>         also append a Markdown report to this file (e.g. $GITHUB_STEP_SUMMARY)
+ *
+ * In GitHub Actions, score, grade, security-score, critical, high and vulnerable-dependencies are
+ * written to $GITHUB_OUTPUT.
  *
  * Set GITHUB_TOKEN for private repos or to lift the 60 requests/hour anonymous limit.
  */
@@ -110,9 +114,18 @@ try {
 
   const report = format === 'md' ? toMarkdown(a, vulns, vf) : JSON.stringify(format === 'sarif' ? toSarif(a, vf) : toJSON(a, vulns, vf), null, 2)
   if (outFile) { fs.writeFileSync(outFile, report); log(`  Wrote ${outFile}`) } else process.stdout.write(report + '\n')
+  // a Markdown copy for humans, e.g. --summary "$GITHUB_STEP_SUMMARY" in GitHub Actions
+  const summary = flag('--summary')
+  if (summary) fs.appendFileSync(summary, (format === 'md' ? report : toMarkdown(a, vulns, vf)) + '\n')
 
   const sec = mergedSecurity(a, vf)
   const health = mergedHealth(a, sec)
+  if (process.env.GITHUB_OUTPUT) {
+    fs.appendFileSync(process.env.GITHUB_OUTPUT, [
+      `score=${health.score}`, `grade=${health.grade}`, `security-score=${sec.score}`, `security-grade=${sec.grade}`,
+      `critical=${sec.counts.critical}`, `high=${sec.counts.high}`, `vulnerable-dependencies=${vulns.length}`,
+    ].join('\n') + '\n')
+  }
   log('')
   log(`${a.meta.owner}/${a.meta.name}: health ${health.grade} (${health.score}/100) · security ${sec.grade} (${sec.score}/100) · ${((Date.now() - t0) / 1000).toFixed(1)}s`)
   log(`  ${health.categories.map((c) => `${c.label} ${c.score}`).join(' · ')}`)

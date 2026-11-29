@@ -138,7 +138,7 @@ const CLI_PATH = /(^|\/)(scripts?|bin|cli|tools?|examples?|demo|benchmarks?|e2e|
 const SMELL_RULES: SmellRule[] = [
   { rule: 'debug-console', title: 'console.log left in source', severity: 'low', exts: JS_EXT, re: /\bconsole\.(?:log|debug|trace|dir)\s*\(/g, skipPaths: CLI_PATH,
     message: 'Debug logging in shipped code leaks internal data to the browser console or server logs and adds noise.', fix: 'Remove it, or route through a logger with levels so debug output is off in production.' },
-  { rule: 'debugger-statement', title: 'debugger statement', severity: 'medium', exts: JS_EXT, re: /(?<![\w$.])debugger\s*;?/g,
+  { rule: 'debugger-statement', title: 'debugger statement', severity: 'medium', exts: JS_EXT, re: /(?:^|[;{}])[ \t]*debugger\b/gm,
     message: 'A debugger statement pauses execution whenever devtools are open.', fix: 'Delete it before committing; an ESLint no-debugger rule prevents this.' },
   { rule: 'empty-catch', title: 'Empty catch block swallows errors', severity: 'medium', exts: /^(ts|tsx|js|jsx|mjs|cjs|mts|cts|java|kt|cs|php|scala|dart|swift)$/, re: /\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}/g,
     check: (m, text) => !/\/\/|\/\*/.test(text.slice(m.index!, m.index! + m[0].length + 40).split('}')[0]),
@@ -200,6 +200,8 @@ export function findSmells(path: string, ext: string, text: string): Smell[] {
     const src = r.inComments ? text : masked
     let n = 0
     for (const m of src.matchAll(new RegExp(r.re.source, r.re.flags))) {
+      // directives only count inside comments (masked to spaces), not in strings or regex literals
+      if (r.inComments && masked !== text && masked[m.index!] !== ' ') continue
       if (r.check && !r.check(m, text, path)) continue
       const line = src.slice(0, m.index!).split('\n').length
       out.push({ rule: r.rule, title: r.title, severity: r.severity, path, line, snippet: (text.split('\n')[line - 1] ?? '').trim().slice(0, 160), message: r.message, fix: r.fix })

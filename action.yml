@@ -1,0 +1,72 @@
+name: Strata audit
+description: Static security scan, dependency CVE check and code-health report for any repository, with SARIF for code scanning.
+author: kartikay633
+branding:
+  icon: shield
+  color: purple
+
+inputs:
+  path:
+    description: Directory to audit, relative to the workspace.
+    default: .
+  fail-on:
+    description: Fail the step when a finding is at or above this severity (critical, high, medium, low), or "none".
+    default: critical
+  min-score:
+    description: Fail the step when the overall health score is below this number (0-100). Empty to disable.
+    default: ''
+  sarif:
+    description: Where to write the SARIF report.
+    default: strata.sarif
+  osv:
+    description: Check dependencies against OSV.dev (sends package names and versions only).
+    default: 'true'
+
+outputs:
+  score:
+    description: Overall health score (0-100).
+    value: ${{ steps.scan.outputs.score }}
+  grade:
+    description: Overall health grade (A-F).
+    value: ${{ steps.scan.outputs.grade }}
+  security-score:
+    description: Security score (0-100).
+    value: ${{ steps.scan.outputs.security-score }}
+  critical:
+    description: Number of critical findings.
+    value: ${{ steps.scan.outputs.critical }}
+  high:
+    description: Number of high findings.
+    value: ${{ steps.scan.outputs.high }}
+  vulnerable-dependencies:
+    description: Number of dependencies with known vulnerabilities.
+    value: ${{ steps.scan.outputs.vulnerable-dependencies }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - name: Install Strata
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: npm ci --ignore-scripts --no-audit --no-fund
+    - name: Run audit
+      id: scan
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      # inputs go through env vars, never straight into the script (prevents workflow injection)
+      env:
+        TARGET: ${{ github.workspace }}/${{ inputs.path }}
+        REPO: ${{ github.repository }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        MIN_SCORE: ${{ inputs.min-score }}
+        SARIF: ${{ inputs.sarif }}
+        OSV: ${{ inputs.osv }}
+      run: |
+        args=(--local "$TARGET" --name "$REPO" --format sarif --out "$GITHUB_WORKSPACE/$SARIF" --summary "$GITHUB_STEP_SUMMARY")
+        [ "$FAIL_ON" != "none" ] && args+=(--fail-on "$FAIL_ON")
+        [ -n "$MIN_SCORE" ] && args+=(--min-score "$MIN_SCORE")
+        [ "$OSV" != "true" ] && args+=(--no-osv)
+        npm run --silent scan -- "${args[@]}"
