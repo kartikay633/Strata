@@ -11,7 +11,8 @@ const META: RepoMeta = {
 
 // a small Express app with a handful of deliberate problems
 const FILES: Record<string, string> = {
-  'README.md': '# Shop\n\nA tiny shop API used to test Strata. It exposes products and orders over HTTP.\n\n## Install\n\nnpm install\n',
+  // no "Install" heading on purpose: the install command alone should satisfy the README check
+  'README.md': '# Shop\n\nA tiny shop API used to test Strata. It exposes products and orders over HTTP.\n\n```bash\nnpm install shop\n```\n',
   'package.json': JSON.stringify({ name: 'shop', main: 'src/server.js', scripts: { test: 'vitest' }, dependencies: { express: '^4.17.1' }, devDependencies: { vitest: '^2.0.0' } }),
   'src/server.js': [
     "const express = require('express')",

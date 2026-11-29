@@ -336,7 +336,7 @@ function hygieneChecks(input: HealthInput, ciRunsTests: boolean, testFiles: numb
   const isPy = input.files.some((f) => f.ext === 'py')
   const checks: HygieneCheck[] = [
     { id: 'readme', label: 'README', ok: readme.length > 200, detail: readme ? `${readme.length.toLocaleString()} characters` : 'missing', weight: 30, category: 'documentation' },
-    { id: 'readme-usage', label: 'README explains install and usage', ok: /#+\s*(install|getting started|setup|quick ?start|usage|run|how to use)/i.test(readme) || /(npm (i|install)|yarn add|pnpm add|pip install|poetry add|go (get|install)|cargo (add|install)|gem install|composer require|brew install|docker run)/.test(readme), detail: 'looks for Install / Usage / Getting started sections', weight: 15, category: 'documentation' },
+    { id: 'readme-usage', label: 'README explains install and usage', ok: /#+\s*(install|getting started|setup|quick ?start|usage|run|how to use)/i.test(readme) || /\b(npm (i|install)|yarn add|pnpm add|pip install|poetry add|go (get|install)|cargo (add|install)|gem install|composer require|brew install|docker run)\b/.test(readme), detail: 'looks for Install / Usage / Getting started sections', weight: 15, category: 'documentation' },
     { id: 'license', label: 'License file', ok: has(/^(LICEN[SC]E|COPYING)(\.\w+)?$/i), detail: 'without a license nobody can legally reuse the code', weight: 15, category: 'documentation' },
     { id: 'contributing', label: 'Contributing guide', ok: has(/(^|\/)CONTRIBUTING(\.\w+)?$/i), detail: 'CONTRIBUTING.md', weight: 8, category: 'documentation' },
     { id: 'changelog', label: 'Changelog or releases notes', ok: has(/(^|\/)(CHANGELOG|CHANGES|HISTORY|RELEASES)(\.\w+)?$/i), detail: 'CHANGELOG.md', weight: 5, category: 'documentation' },
@@ -442,8 +442,8 @@ export function analyzeHealth(input: HealthInput): HealthReport {
     const raw = (Math.log2(1 + maxC) * 9 + Math.log2(1 + m.code) * 3) * (1 + Math.log2(1 + fi) * 0.45) * (t === false ? 1.35 : t ? 0.75 : 1) + (secPerFile.get(path) ?? 0)
     files.push({ path, lines: m.lines, code: m.code, comments: m.comments, functions: m.fns.length, complexity, maxComplexity: maxC, fanIn: fi, fanOut: fanOut.get(path) ?? 0, tested: t, risk: raw })
   }
-  const maxRisk = Math.max(1, ...files.map((f) => f.risk))
-  for (const f of files) f.risk = Math.round((f.risk / maxRisk) * 100)
+  // absolute, saturating scale: a simple file stays low even when it is the riskiest one in a tidy repo
+  for (const f of files) f.risk = Math.round(100 * (1 - Math.exp(-f.risk / 150)))
   files.sort((a, b) => b.risk - a.risk)
 
   /* testing */

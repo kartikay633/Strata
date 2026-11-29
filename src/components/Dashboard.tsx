@@ -1,17 +1,21 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { toJSON, toMarkdown, toSarif } from '../lib/audit/report'
 import type { Analysis } from '../lib/types'
 import { AIKeyButton } from './AI'
 import AskView from './AskView'
+import { download, useVulnCheck, type VulnState } from './AuditShared'
 import GraphView from './GraphView'
-import { Circles, Github, Graph, Grid, Home, Layers, Logo, Route, Search } from './Icons'
+import { Circles, Download, Github, Graph, Grid, Home, Layers, Logo, Pulse, Route, Search, Shield } from './Icons'
+import HealthView from './HealthView'
+import SecurityView from './SecurityView'
 import Inspector from './Inspector'
 import LayersView from './LayersView'
 import MapView from './MapView'
 import Overview from './Overview'
 import TourView from './TourView'
 
-export type Tab = 'overview' | 'map' | 'graph' | 'layers' | 'tour' | 'ask'
+export type Tab = 'overview' | 'map' | 'graph' | 'layers' | 'tour' | 'ask' | 'health' | 'security'
 
 const TABS: { id: Tab; label: string; icon: typeof Grid }[] = [
   { id: 'overview', label: 'Overview', icon: Grid },
@@ -20,6 +24,8 @@ const TABS: { id: Tab; label: string; icon: typeof Grid }[] = [
   { id: 'layers', label: 'Layers', icon: Layers },
   { id: 'tour', label: 'Tour', icon: Route },
   { id: 'ask', label: 'Ask', icon: Search },
+  { id: 'health', label: 'Health', icon: Pulse },
+  { id: 'security', label: 'Security', icon: Shield },
 ]
 
 export interface Nav {
@@ -31,6 +37,7 @@ export default function Dashboard({ a, onHome }: { a: Analysis; onHome: () => vo
   const [tab, setTab] = useState<Tab>('overview')
   const [focus, setFocus] = useState<string | undefined>()
   const [inspect, setInspect] = useState<{ path: string; line?: number } | null>(null)
+  const vulns = useVulnCheck(a)
 
   const nav: Nav = {
     open: (path, line) => setInspect({ path, line }),
@@ -70,6 +77,7 @@ export default function Dashboard({ a, onHome }: { a: Analysis; onHome: () => vo
           ))}
         </nav>
         <div style={{ display: 'flex', gap: 8 }}>
+          <ExportMenu a={a} vulns={vulns} />
           <AIKeyButton />
           <a className="ghost-btn" href={a.meta.url} target="_blank" rel="noreferrer"><Github width={14} height={14} /> GitHub</a>
           <button className="ghost-btn" onClick={onHome}><Home width={14} height={14} /> New</button>
@@ -85,17 +93,60 @@ export default function Dashboard({ a, onHome }: { a: Analysis; onHome: () => vo
           exit={{ opacity: 0, y: -6, filter: 'blur(4px)' }}
           transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}
         >
-          {tab === 'overview' && <Overview a={a} nav={nav} />}
+          {tab === 'overview' && <Overview a={a} nav={nav} vulns={vulns} />}
           {tab === 'map' && <MapView a={a} nav={nav} focus={focus} />}
           {tab === 'graph' && <GraphView a={a} nav={nav} focus={focus} />}
           {tab === 'layers' && <LayersView a={a} nav={nav} />}
           {tab === 'tour' && <TourView a={a} nav={nav} />}
           {tab === 'ask' && <AskView a={a} nav={nav} />}
+          {tab === 'health' && <HealthView a={a} nav={nav} vulns={vulns} />}
+          {tab === 'security' && <SecurityView a={a} nav={nav} vulns={vulns} />}
         </motion.main>
       </AnimatePresence>
 
       <AnimatePresence>
-        {inspect && <Inspector key="insp" a={a} path={inspect.path} line={inspect.line} nav={nav} onClose={() => setInspect(null)} />}
+        {inspect && <Inspector key="insp" a={a} path={inspect.path} line={inspect.line} nav={nav} vulns={vulns} onClose={() => setInspect(null)} />}
+      </AnimatePresence>
+    </div>
+  )
+}
+
+/* ---------- report export ---------- */
+
+function ExportMenu({ a, vulns }: { a: Analysis; vulns: VulnState }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    window.addEventListener('mousedown', close)
+    return () => window.removeEventListener('mousedown', close)
+  }, [open])
+  const base = `strata-${a.meta.owner}-${a.meta.name}`.replace(/[^\w.-]+/g, '_')
+  const pending = vulns.status === 'running'
+  const items: { label: string; hint: string; run: () => void }[] = [
+    { label: 'Markdown report', hint: 'Scorecard, fix-first list, findings — paste into an issue or PR', run: () => download(`${base}-audit.md`, toMarkdown(a, vulns.results, vulns.findings), 'text/markdown') },
+    { label: 'SARIF 2.1.0', hint: 'Upload to GitHub code scanning or open in VS Code', run: () => download(`${base}.sarif`, JSON.stringify(toSarif(a, vulns.findings), null, 2), 'application/sarif+json') },
+    { label: 'JSON', hint: 'Every metric and finding, machine-readable', run: () => download(`${base}-audit.json`, JSON.stringify(toJSON(a, vulns.results, vulns.findings), null, 2), 'application/json') },
+  ]
+  return (
+    <div style={{ position: 'relative' }} ref={ref}>
+      <button className="ghost-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}><Download width={14} height={14} /> Report</button>
+      <AnimatePresence>
+        {open && (
+          <motion.div className="float-panel export-pop" initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: 0.98 }}>
+            <b style={{ fontSize: 13 }}>Export audit</b>
+            {pending && <p className="faint" style={{ fontSize: 11.5, margin: '4px 0 0' }}>Dependency check still running — exports will not include it yet.</p>}
+            <div style={{ display: 'grid', gap: 4, marginTop: 8 }}>
+              {items.map((it) => (
+                <button key={it.label} className="export-item" onClick={() => { it.run(); setOpen(false) }}>
+                  <span style={{ fontWeight: 600, fontSize: 13 }}>{it.label}</span>
+                  <span className="faint" style={{ fontSize: 11.5 }}>{it.hint}</span>
+                </button>
+              ))}
+            </div>
+          </motion.div>
+        )}
       </AnimatePresence>
     </div>
   )

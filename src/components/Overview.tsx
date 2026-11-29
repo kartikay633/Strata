@@ -5,7 +5,10 @@ import type { Analysis } from '../lib/types'
 import type { Nav } from './Dashboard'
 import { repoPrompt } from '../lib/ai'
 import { AIAnswer } from './AI'
-import { File, Folder, Fork, Package, Star } from './Icons'
+import { File, Folder, Fork, Package, Pulse, Shield, Star } from './Icons'
+import { Bar, GradeChip, ScoreRing, SevPill, type VulnState } from './AuditShared'
+import { mergedHealth, mergedSecurity } from '../lib/audit/report'
+import { SEVERITIES } from '../lib/audit/types'
 
 export function Counter({ value, duration = 1.2 }: { value: number; duration?: number }) {
   const ref = useRef<HTMLSpanElement>(null)
@@ -27,7 +30,7 @@ const fmtBytes = (b: number) => (b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : b > 1e
 const container = { hidden: {}, show: { transition: { staggerChildren: 0.05 } } }
 const item = { hidden: { opacity: 0, y: 14 }, show: { opacity: 1, y: 0, transition: { duration: 0.45, ease: [0.2, 0.8, 0.2, 1] } } }
 
-export default function Overview({ a, nav }: { a: Analysis; nav: Nav }) {
+export default function Overview({ a, nav, vulns }: { a: Analysis; nav: Nav; vulns: VulnState }) {
   const totalLang = a.languages.reduce((s, l) => s + l.bytes, 0) || 1
   const langs = a.languages.filter((l) => l.bytes / totalLang > 0.004)
   const stackGroups = useMemo(() => {
@@ -95,6 +98,8 @@ export default function Overview({ a, nav }: { a: Analysis; nav: Nav }) {
           ))}
         </motion.div>
       </div>
+
+      <motion.div variants={item}><ReportCard a={a} nav={nav} vulns={vulns} /></motion.div>
 
       <motion.div variants={item}>
         <AIAnswer a={a} cacheKey={`${a.meta.owner}/${a.meta.name}@${a.meta.branch}:repo`} title="Repo briefing" cta="Brief me on this repo" prompt={() => repoPrompt(a)} onFile={(p, l) => nav.open(p, l)} />
@@ -202,5 +207,50 @@ export default function Overview({ a, nav }: { a: Analysis; nav: Nav }) {
         </motion.div>
       </div>
     </motion.div>
+  )
+}
+
+const CAT_COLOR: Record<string, string> = { architecture: '#38bdf8', maintainability: '#a78bfa', testing: '#34d399', documentation: '#fbbf24', security: '#ff7ab6' }
+
+function ReportCard({ a, nav, vulns }: { a: Analysis; nav: Nav; vulns: VulnState }) {
+  const sec = useMemo(() => mergedSecurity(a, vulns.findings), [a, vulns.findings])
+  const h = useMemo(() => mergedHealth(a, sec), [a, sec])
+  const toReview = SEVERITIES.slice(0, 3).reduce((s, x) => s + sec.counts[x], 0)
+  return (
+    <div className="panel panel-pad report-card">
+      <div className="rc-score">
+        <ScoreRing score={h.score} size={118} label="health" delay={0.2} />
+      </div>
+      <div style={{ minWidth: 0 }}>
+        <h3 className="panel-title" style={{ marginBottom: 10 }}><Pulse width={14} height={14} /> Report card</h3>
+        <div style={{ display: 'grid', gap: 7 }}>
+          {h.categories.map((c, i) => (
+            <div key={c.id} className="rc-cat" onClick={() => nav.go(c.id === 'security' ? 'security' : 'health')}>
+              <span style={{ fontSize: 12.5 }}>{c.label}</span>
+              <Bar value={c.score} color={CAT_COLOR[c.id]} delay={0.3 + i * 0.06} />
+              <span className="mono" style={{ fontSize: 12, width: 26, textAlign: 'right' }}>{c.score}</span>
+              <GradeChip score={c.score} />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div style={{ minWidth: 0 }}>
+        <h3 className="panel-title" style={{ marginBottom: 10 }}>Fix first</h3>
+        {h.issues.length === 0 && <p className="muted" style={{ fontSize: 13 }}>No significant issues found.</p>}
+        <div style={{ display: 'grid', gap: 6 }}>
+          {h.issues.slice(0, 4).map((i, n) => (
+            <button key={n} className="rc-issue" onClick={() => (i.category === 'security' ? nav.go('security') : i.path ? nav.open(i.path, i.line) : nav.go('health'))}>
+              <SevPill s={i.severity} /> <span>{i.title}</span>
+            </button>
+          ))}
+        </div>
+        <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button className="ghost-btn" onClick={() => nav.go('health')}><Pulse width={13} height={13} /> Health report</button>
+          <button className="ghost-btn" onClick={() => nav.go('security')}><Shield width={13} height={13} /> Security{toReview ? ` · ${toReview} to review` : ''}</button>
+          {vulns.status === 'running' && <span className="faint" style={{ fontSize: 11.5 }}>checking dependencies…</span>}
+          {vulns.status === 'done' && vulns.results.length > 0 && <span style={{ fontSize: 11.5, color: '#ff8c42' }}>{vulns.results.length} vulnerable {vulns.results.length > 1 ? 'dependencies' : 'dependency'}</span>}
+        </div>
+      </div>
+    </div>
   )
 }

@@ -8,6 +8,8 @@ import { filePrompt } from '../lib/ai'
 import { AIAnswer } from './AI'
 import { LayerTag } from './Overview'
 import { CodeView, EgoGraph } from './Shared'
+import { SevPill, type VulnState } from './AuditShared'
+import { SEVERITIES } from '../lib/audit/types'
 
 const KIND_COLOR: Record<string, string> = { fn: '#82aaff', class: '#c792ea', type: '#f9a86b' }
 
@@ -36,7 +38,7 @@ export function explainFile(a: Analysis, path: string): string {
   return parts.map((s) => (s.endsWith('.') ? s : s + '.')).join(' ')
 }
 
-export default function Inspector({ a, path, line, nav, onClose }: { a: Analysis; path: string; line?: number; nav: Nav; onClose: () => void }) {
+export default function Inspector({ a, path, line, nav, vulns, onClose }: { a: Analysis; path: string; line?: number; nav: Nav; vulns?: VulnState; onClose: () => void }) {
   const [hl, setHl] = useState<number | undefined>(line)
   const f = a.files.find((x) => x.path === path)
   const p = a.parsed[path]
@@ -44,6 +46,14 @@ export default function Inspector({ a, path, line, nav, onClose }: { a: Analysis
   const explanation = useMemo(() => explainFile(a, path), [a, path])
   const ghUrl = `${a.meta.url}/blob/${a.meta.branch}/${path}${hl ? `#L${hl}` : ''}`
   const isNode = a.nodes.some((n) => n.id === path)
+  // everything the audit found in this file, worst first
+  const issues = useMemo(() => {
+    const sec = [...a.audit.security.findings, ...(vulns?.findings ?? [])].filter((f) => f.path === path).map((f) => ({ severity: f.severity, title: f.title, line: f.line, detail: f.fix }))
+    const smells = a.audit.health.smells.filter((s) => s.path === path).map((s) => ({ severity: s.severity, title: s.title, line: s.line, detail: s.fix }))
+    return [...sec, ...smells].sort((x, y) => SEVERITIES.indexOf(x.severity) - SEVERITIES.indexOf(y.severity) || x.line - y.line)
+  }, [a, path, vulns?.findings])
+  const fns = useMemo(() => a.audit.health.functions.filter((f) => f.path === path && f.complexity > 10), [a, path])
+  const metric = a.audit.health.files.find((f) => f.path === path)
 
   return (
     <>
@@ -75,6 +85,28 @@ export default function Inspector({ a, path, line, nav, onClose }: { a: Analysis
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.12em', color: '#c9c2ff', marginBottom: 6 }}>IN PLAIN ENGLISH</div>
             {explanation}
           </motion.div>
+
+          {(issues.length > 0 || fns.length > 0 || metric) && (
+            <div className="insp-audit">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.12em', color: '#ffb38a' }}>AUDIT</span>
+                {metric && <span className="faint" style={{ fontSize: 11.5 }}>risk {metric.risk}/100 · max complexity {metric.maxComplexity} · {metric.tested == null ? 'test status unknown' : metric.tested ? 'has a test' : 'no matching test'}</span>}
+              </div>
+              {issues.slice(0, 12).map((x, i) => (
+                <button key={i} className="insp-issue" onClick={() => setHl(x.line)} title={x.detail}>
+                  <SevPill s={x.severity} /> <span style={{ flex: 1, textAlign: 'left' }}>{x.title}</span> <span className="faint mono" style={{ fontSize: 11 }}>:{x.line}</span>
+                </button>
+              ))}
+              {fns.map((f) => (
+                <button key={f.line} className="insp-issue" onClick={() => setHl(f.line)}>
+                  <span className="sev-pill" style={{ color: '#a78bfa', borderColor: '#a78bfa44', background: '#a78bfa1a' }}>CC {f.complexity}</span>
+                  <span style={{ flex: 1, textAlign: 'left' }}>{f.name}() is complex: {f.lines} lines, nesting {f.maxNesting}</span>
+                  <span className="faint mono" style={{ fontSize: 11 }}>:{f.line}</span>
+                </button>
+              ))}
+              {issues.length === 0 && fns.length === 0 && <div className="faint" style={{ fontSize: 12, marginTop: 6 }}>No findings in this file.</div>}
+            </div>
+          )}
 
           {p && (
             <div style={{ marginTop: 12 }}>

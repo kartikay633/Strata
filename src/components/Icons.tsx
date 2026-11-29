@@ -36,3 +36,10 @@ export const ArrowIn = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><path d
 export const ArrowOut = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><path d="M5 12h14M13 6l6 6-6 6" /></svg>
 export const Play = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><path d="M7 5v14l11-7z" /></svg>
 export const Package = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z" /><path d="m4 7.5 8 4.5 8-4.5M12 12v9" /></svg>
+export const Shield = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.3 7.5 9.5 4.3-1.2 7.5-4.9 7.5-9.5V6z" /><path d="m9 12 2 2 4-4" /></svg>
+export const Pulse = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><path d="M3 12h4l2.5-6 4 12 2.5-6H21" /></svg>
+export const Download = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
+export const Alert = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><path d="M12 3 2 20h20z" /><path d="M12 10v4M12 17.5v.01" /></svg>
+export const Check = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+export const Bug = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><rect x="7" y="7" width="10" height="13" rx="5" /><path d="M12 7V4M9 4.5l1 2.5M15 4.5l-1 2.5M3 13h4M17 13h4M4 8l3 2M20 8l-3 2M4 19l3-2M20 19l-3-2" /></svg>
+export const Loop = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><path d="M17 3l3 3-3 3" /><path d="M20 6H9a5 5 0 0 0 0 10h1" /><path d="M7 21l-3-3 3-3" /><path d="M4 18h11a5 5 0 0 0 0-10h-1" /></svg>
