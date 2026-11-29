@@ -19,15 +19,14 @@ export const LANG_BY_EXT: Record<string, string> = {
 }
 
 export const LANG_COLORS: Record<string, string> = {
-  // one muted family, mid-lightness so swatches read on both light and dark surfaces
-  TypeScript: '#4a78b8', JavaScript: '#c9a227', Python: '#3f8fb0', Go: '#2f9aa5', Rust: '#c06a3a',
-  Java: '#b5523f', Kotlin: '#8a6bb8', Scala: '#a94a45', Ruby: '#b24a5e', PHP: '#6f78b5', 'C#': '#4f9a5c',
-  Swift: '#cc7a45', Dart: '#3a9b8e', C: '#7d8794', 'C++': '#b0607f', Vue: '#4f9a73', Svelte: '#c8603e',
-  Astro: '#9a6fb0', HTML: '#c0624f', CSS: '#5a84b8', SCSS: '#b25b84', Less: '#6a6fa8', Markdown: '#9a958c', MDX: '#c49a3a',
-  Docs: '#9a958c', Text: '#8a857c', JSON: '#8f8a80', YAML: '#b97a6a', TOML: '#958f86', XML: '#c08a5a',
-  Config: '#857f76', Shell: '#5f9a55', SQL: '#c4943a', GraphQL: '#a86394', Prisma: '#3f948a',
-  Protobuf: '#8f897f', Lua: '#5f6aa8', Elixir: '#8467a8', Haskell: '#7a62a3', Zig: '#c48a32', R: '#5a84b8',
-  Julia: '#8a6bb8', Solidity: '#7d8794', Terraform: '#7462a8', Other: '#77736b',
+  TypeScript: '#3b82f6', JavaScript: '#facc15', Python: '#38bdf8', Go: '#22d3ee', Rust: '#f97316',
+  Java: '#ef4444', Kotlin: '#a855f7', Scala: '#dc2626', Ruby: '#e11d48', PHP: '#818cf8', 'C#': '#22c55e',
+  Swift: '#fb923c', Dart: '#2dd4bf', C: '#94a3b8', 'C++': '#f472b6', Vue: '#34d399', Svelte: '#ff6b3d',
+  Astro: '#c084fc', HTML: '#f87171', CSS: '#60a5fa', SCSS: '#ec4899', Less: '#6366f1', Markdown: '#cbd5e1', MDX: '#fcb32c',
+  Docs: '#cbd5e1', Text: '#64748b', JSON: '#a3a3a3', YAML: '#fca5a5', TOML: '#d4d4d4', XML: '#fdba74',
+  Config: '#737373', Shell: '#4ade80', SQL: '#fbbf24', GraphQL: '#e879f9', Prisma: '#5eead4',
+  Protobuf: '#a8a29e', Lua: '#6366f1', Elixir: '#7c9cff', Haskell: '#8b5cf6', Zig: '#f59e0b', R: '#60a5fa',
+  Julia: '#a855f7', Solidity: '#94a3b8', Terraform: '#7c3aed', Other: '#525252',
 }
 
 export const langColor = (lang: string) => LANG_COLORS[lang] ?? LANG_COLORS.Other
@@ -53,15 +52,15 @@ export const IGNORED_FILES = [
 /* ---------- Layers ---------- */
 
 export const LAYERS: { id: LayerId; label: string; color: string; blurb: string }[] = [
-  { id: 'interface', label: 'Interface', color: '#6f9cf0', blurb: 'Pages, components, views and styles that users see.' },
-  { id: 'api', label: 'Routes & API', color: '#3fbfb0', blurb: 'Routes, controllers, handlers and middleware that receive requests.' },
-  { id: 'logic', label: 'Core logic', color: '#7bc067', blurb: 'Services, hooks, state and domain rules.' },
-  { id: 'data', label: 'Data', color: '#e0a84a', blurb: 'Models, schemas, database access and migrations.' },
-  { id: 'utils', label: 'Utilities', color: '#d283ad', blurb: 'Helpers, types and constants shared across the code.' },
-  { id: 'config', label: 'Config & infra', color: '#8b98b4', blurb: 'Build tooling, CI, Docker, environment and settings.' },
-  { id: 'tests', label: 'Tests', color: '#ee8466', blurb: 'Automated tests.' },
-  { id: 'docs', label: 'Docs', color: '#a9b3c7', blurb: 'Guides, READMEs and examples.' },
-  { id: 'other', label: 'Other', color: '#6f7d99', blurb: 'Files without a clear role.' },
+  { id: 'interface', label: 'Interface', color: '#7c9cff', blurb: 'What users see: pages, components, views, styles.' },
+  { id: 'api', label: 'Routes & API', color: '#38bdf8', blurb: 'Entry doors: routes, controllers, handlers, middleware.' },
+  { id: 'logic', label: 'Core logic', color: '#34d399', blurb: 'The brain: services, hooks, state, domain rules.' },
+  { id: 'data', label: 'Data', color: '#fbbf24', blurb: 'Memory: models, schemas, database access, migrations.' },
+  { id: 'utils', label: 'Utilities', color: '#f472b6', blurb: 'Shared helpers, types and constants used everywhere.' },
+  { id: 'config', label: 'Config & infra', color: '#94a3b8', blurb: 'Build tooling, CI, Docker, environment and settings.' },
+  { id: 'tests', label: 'Tests', color: '#fb7185', blurb: 'Checks that prove the code does what it claims.' },
+  { id: 'docs', label: 'Docs', color: '#cbd5e1', blurb: 'Guides, READMEs and examples for humans.' },
+  { id: 'other', label: 'Other', color: '#64748b', blurb: 'Everything that does not fit a clear role.' },
 ]
 
 export const LAYER_BY_ID = Object.fromEntries(LAYERS.map((l) => [l.id, l])) as Record<LayerId, (typeof LAYERS)[number]>
@@ -87,14 +86,14 @@ export function classifyLayer(path: string, lang: string): LayerId {
 /* ---------- Folder roles ---------- */
 
 const FOLDER_ROLES: [RegExp, string][] = [
-  [/^(src|source|app|lib)$/i, 'Main source code.'],
+  [/^(src|source|app|lib)$/i, 'Main source code — the heart of the project.'],
   [/^components?$/i, 'Reusable UI building blocks, assembled into pages.'],
   [/^pages|views|screens$/i, 'Full screens a user navigates between.'],
   [/^layouts?$/i, 'Page frames: headers, sidebars and shells around content.'],
   [/^(api|routes?|routers?)$/i, 'URL endpoints that receive requests and send responses.'],
   [/^controllers?$/i, 'Request handlers that turn HTTP calls into actions.'],
-  [/^middlewares?$/i, 'Code that wraps requests or the core to add logging, auth or persistence.'],
-  [/^services?$/i, 'Business logic behind each feature.'],
+  [/^middlewares?$/i, 'Layers that wrap the core to add behaviour — logging, auth, persistence and the like.'],
+  [/^services?$/i, 'Business logic — the actual work behind each feature.'],
   [/^(models?|entities)$/i, 'Shapes of the data the app stores and passes around.'],
   [/^(schemas?)$/i, 'Validation or database schemas describing data structure.'],
   [/^(db|database|prisma)$/i, 'Database connection, queries and schema.'],

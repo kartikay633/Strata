@@ -4,10 +4,7 @@ import { checkVulnerabilities, vulnFindings } from '../lib/audit/osv'
 import { GRADE_COLOR, SEVERITY_META, gradeOf, type DependencyVuln, type Finding, type Severity } from '../lib/audit/types'
 import type { Analysis } from '../lib/types'
 
-/** One colour per health category, shared by the report card, health view and radar. */
-export const CAT_COLOR: Record<string, string> = { architecture: '#3fc2ae', maintainability: '#6f9cf0', testing: '#4cc38a', documentation: '#e0a84a', security: '#f2846b' }
-
-/* ---------- score ring ---------- */
+/* ---------- animated score ring ---------- */
 
 export function ScoreRing({ score, size = 132, stroke = 10, label, delay = 0 }: { score: number; size?: number; stroke?: number; label?: string; delay?: number }) {
   const grade = gradeOf(score)
@@ -16,17 +13,17 @@ export function ScoreRing({ score, size = 132, stroke = 10, label, delay = 0 }: 
   const c = 2 * Math.PI * r
   const num = useRef<HTMLSpanElement>(null)
   useEffect(() => {
-    const ctl = animate(0, score, { duration: 0.7, delay, ease: 'easeOut', onUpdate: (v) => { if (num.current) num.current.textContent = String(Math.round(v)) } })
+    const ctl = animate(0, score, { duration: 1.2, delay, ease: [0.2, 0.8, 0.2, 1], onUpdate: (v) => { if (num.current) num.current.textContent = String(Math.round(v)) } })
     return () => ctl.stop()
   }, [score, delay])
   return (
     <div className="score-ring" style={{ width: size, height: size }}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--bg-2)" strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(148,163,184,0.12)" strokeWidth={stroke} />
         <motion.circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round"
           strokeDasharray={c} initial={{ strokeDashoffset: c }} animate={{ strokeDashoffset: c * (1 - score / 100) }}
-          transition={{ duration: 0.7, delay, ease: 'easeOut' }}
-          style={{ transform: 'rotate(-90deg)', transformOrigin: '50% 50%' }} />
+          transition={{ duration: 1.2, delay, ease: [0.2, 0.8, 0.2, 1] }}
+          style={{ transform: 'rotate(-90deg)', transformOrigin: '50% 50%', filter: `drop-shadow(0 0 6px ${color}66)` }} />
       </svg>
       <div className="score-ring-inner">
         <div className="score-grade" style={{ color, fontSize: size * 0.3 }}>{grade}</div>
@@ -39,18 +36,18 @@ export function ScoreRing({ score, size = 132, stroke = 10, label, delay = 0 }: 
 
 export function SevPill({ s, count }: { s: Severity; count?: number }) {
   const m = SEVERITY_META[s]
-  return <span className="sev-pill" style={{ color: m.color, background: m.color + '14', borderColor: m.color + '3d' }}>{m.label}{count != null && <b>{count}</b>}</span>
+  return <span className="sev-pill" style={{ color: m.color, background: m.color + '1a', borderColor: m.color + '44' }}>{m.label}{count != null && <b>{count}</b>}</span>
 }
 
 export function GradeChip({ score }: { score: number }) {
   const g = gradeOf(score)
-  return <span className="grade-chip" style={{ background: GRADE_COLOR[g] }} title={`${score}/100`}>{g}</span>
+  return <span className="grade-chip" style={{ color: GRADE_COLOR[g], borderColor: GRADE_COLOR[g] + '55', background: GRADE_COLOR[g] + '14' }}>{g}</span>
 }
 
 export function Bar({ value, color, delay = 0, height = 6 }: { value: number; color: string; delay?: number; height?: number }) {
   return (
     <div className="meter" style={{ height }}>
-      <div style={{ width: `${Math.max(0, Math.min(100, value))}%`, background: color, transitionDelay: `${delay}s` }} />
+      <motion.div initial={{ width: 0 }} animate={{ width: `${Math.max(0, Math.min(100, value))}%` }} transition={{ delay, duration: 0.8, ease: [0.2, 0.8, 0.2, 1] }} style={{ background: color }} />
     </div>
   )
 }

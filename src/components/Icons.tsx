@@ -6,10 +6,15 @@ const base = (p: SVGProps<SVGSVGElement>) => ({
 })
 
 export const Logo = (p: SVGProps<SVGSVGElement>) => (
-  <svg {...base({ width: 20, height: 20, ...p })} strokeWidth={0}>
-    <path d="M12 2 22 7 12 12 2 7z" fill="var(--accent)" />
-    <path d="M2 12l10 5 10-5" stroke="var(--text)" strokeWidth={1.8} fill="none" opacity={0.75} />
-    <path d="M2 17l10 5 10-5" stroke="var(--text)" strokeWidth={1.8} fill="none" opacity={0.4} />
+  <svg {...base({ width: 22, height: 22, ...p })} strokeWidth={0}>
+    <defs>
+      <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#4d8dff" /><stop offset="1" stopColor="#38e1c6" />
+      </linearGradient>
+    </defs>
+    <path d="M12 2 22 7 12 12 2 7z" fill="url(#lg)" />
+    <path d="M2 12l10 5 10-5" stroke="url(#lg)" strokeWidth={1.8} fill="none" opacity={0.8} />
+    <path d="M2 17l10 5 10-5" stroke="url(#lg)" strokeWidth={1.8} fill="none" opacity={0.5} />
   </svg>
 )
 export const ArrowRight = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)}><path d="M5 12h14M13 6l6 6-6 6" /></svg>

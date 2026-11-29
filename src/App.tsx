@@ -1,3 +1,4 @@
+import { AnimatePresence, motion } from 'framer-motion'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Dashboard from './components/Dashboard'
 import Landing from './components/Landing'
@@ -19,7 +20,6 @@ export default function App() {
   const [progress, setProgress] = useState<ScanProgress | null>(null)
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [scanRepo, setScanRepo] = useState('')
   const [token, setToken] = useState(readToken)
   const runId = useRef(0)
 
@@ -33,7 +33,6 @@ export default function App() {
     const parsed = parseRepoInput(input)
     if (!parsed) { setError('Enter a GitHub repo like "owner/name" or a github.com URL.'); return }
     setError(null)
-    setScanRepo(`${parsed.owner}/${parsed.name}`)
     const key = `${parsed.owner}/${parsed.name}@${parsed.branch ?? ''}`.toLowerCase()
     const url = new URL(window.location.href)
     url.searchParams.set('repo', `${parsed.owner}/${parsed.name}${parsed.branch ? '@' + parsed.branch : ''}`)
@@ -80,10 +79,22 @@ export default function App() {
   }
 
   return (
-    <>
-      {phase === 'landing' && <Landing onSubmit={start} error={error} token={token} onToken={saveToken} />}
-      {phase === 'scanning' && <ScanScreen progress={progress} repo={scanRepo} onCancel={goHome} />}
-      {phase === 'ready' && analysis && <Dashboard a={analysis} onHome={goHome} />}
-    </>
+    <AnimatePresence mode="wait">
+      {phase === 'landing' && (
+        <motion.div key="landing" exit={{ opacity: 0, scale: 0.98, filter: 'blur(6px)' }} transition={{ duration: 0.35 }}>
+          <Landing onSubmit={start} error={error} token={token} onToken={saveToken} />
+        </motion.div>
+      )}
+      {phase === 'scanning' && (
+        <motion.div key="scan" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, scale: 1.04, filter: 'blur(8px)' }} transition={{ duration: 0.45 }}>
+          <ScanScreen progress={progress} onCancel={goHome} />
+        </motion.div>
+      )}
+      {phase === 'ready' && analysis && (
+        <motion.div key="dash" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }}>
+          <Dashboard a={analysis} onHome={goHome} />
+        </motion.div>
+      )}
+    </AnimatePresence>
   )
 }

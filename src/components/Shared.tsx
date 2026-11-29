@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion'
 import { useEffect, useMemo, useRef } from 'react'
 import { LAYER_BY_ID } from '../lib/knowledge'
 import type { Analysis } from '../lib/types'
@@ -75,41 +76,46 @@ export function EgoGraph({ a, path, onPick, height = 240 }: { a: Analysis; path:
   const importers = a.links.filter((l) => l.target === path).map((l) => l.source).slice(0, 8)
   const W = 640, H = height, cx = W / 2, cy = H / 2
   const file = a.files.find((f) => f.path === path)
-  const color = file ? LAYER_BY_ID[file.layer].color : 'var(--accent)'
+  const color = file ? LAYER_BY_ID[file.layer].color : '#4d8dff'
   const colOf = (p: string) => LAYER_BY_ID[a.files.find((f) => f.path === p)?.layer ?? 'other'].color
   const place = (n: number, i: number) => (n <= 1 ? cy : 26 + (i * (H - 52)) / (n - 1))
   const name = (p: string) => { const s = p.split('/').pop()!; return s.length > 22 ? s.slice(0, 20) + '…' : s }
 
   if (!imports.length && !importers.length) {
-    return <div className="faint" style={{ fontSize: 12.5, padding: '18px 0' }}>This file has no imports to or from other files in the repo.</div>
+    return <div className="faint" style={{ fontSize: 12.5, padding: '18px 0' }}>This file has no internal connections — it stands alone.</div>
   }
 
   const side = (list: string[], dir: 'in' | 'out') => list.map((p, i) => {
     const y = place(list.length, i)
     const x = dir === 'in' ? 120 : W - 120
     const d = dir === 'in' ? `M ${x + 8} ${y} C ${(x + cx) / 2} ${y}, ${(x + cx) / 2} ${cy}, ${cx - 34} ${cy}` : `M ${cx + 34} ${cy} C ${(x + cx) / 2} ${cy}, ${(x + cx) / 2} ${y}, ${x - 8} ${y}`
-    const stroke = dir === 'in' ? 'var(--accent-3)' : 'var(--accent-2)'
+    const stroke = dir === 'in' ? '#ff7ab6' : '#38e1c6'
     return (
       <g key={dir + p} style={{ cursor: 'pointer' }} onClick={() => onPick(p)}>
-        <path d={d} fill="none" stroke={stroke} strokeOpacity={0.45} strokeWidth={1.4} />
-        <g>
+        <motion.path d={d} fill="none" stroke={stroke} strokeOpacity={0.45} strokeWidth={1.4} initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 0.15 + i * 0.05, duration: 0.6 }} />
+        <circle r={2.4} fill={stroke}><animateMotion dur="1.8s" begin={`${0.6 + i * 0.15}s`} repeatCount="indefinite" path={d} /></circle>
+        <motion.g initial={{ opacity: 0, x: dir === 'in' ? -12 : 12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.2 + i * 0.05 }}>
           <circle cx={x} cy={y} r={6} fill={colOf(p)} />
-          <text x={dir === 'in' ? x - 12 : x + 12} y={y + 4} textAnchor={dir === 'in' ? 'end' : 'start'} fontSize={11} fill="var(--text-2)" fontFamily="JetBrains Mono">{name(p)}</text>
-        </g>
+          <text x={dir === 'in' ? x - 12 : x + 12} y={y + 4} textAnchor={dir === 'in' ? 'end' : 'start'} fontSize={11} fill="#cfd5e3" fontFamily="JetBrains Mono">{name(p)}</text>
+        </motion.g>
       </g>
     )
   })
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', overflow: 'visible' }}>
-      <text x={20} y={14} fontSize={10} fill="var(--accent-3)" fontWeight={700} letterSpacing="0.1em">USED BY {importers.length < a.links.filter((l) => l.target === path).length ? `(${a.links.filter((l) => l.target === path).length})` : ''}</text>
-      <text x={W - 20} y={14} fontSize={10} fill="var(--accent-2)" fontWeight={700} letterSpacing="0.1em" textAnchor="end">IMPORTS {(a.parsed[path]?.imports.length ?? 0) > 8 ? `(${a.parsed[path].imports.length})` : ''}</text>
+      <text x={20} y={14} fontSize={10} fill="#ff7ab6" fontWeight={700} letterSpacing="0.1em">USED BY {importers.length < a.links.filter((l) => l.target === path).length ? `(${a.links.filter((l) => l.target === path).length})` : ''}</text>
+      <text x={W - 20} y={14} fontSize={10} fill="#38e1c6" fontWeight={700} letterSpacing="0.1em" textAnchor="end">IMPORTS {(a.parsed[path]?.imports.length ?? 0) > 8 ? `(${a.parsed[path].imports.length})` : ''}</text>
       {side(importers, 'in')}
       {side(imports, 'out')}
-      <g style={{ transformOrigin: `${cx}px ${cy}px` }}>
-        <circle cx={cx} cy={cy} r={34} fill="var(--panel)" stroke={color} strokeWidth={1.5} />
-        <text x={cx} y={cy + 4} textAnchor="middle" fontSize={11} fontWeight={700} fill="var(--text)" fontFamily="JetBrains Mono">{name(path).slice(0, 12)}</text>
-      </g>
+      <motion.g initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 16 }} style={{ transformOrigin: `${cx}px ${cy}px` }}>
+        <circle cx={cx} cy={cy} r={34} fill={color} fillOpacity={0.15} stroke={color} strokeWidth={1.5} />
+        <circle cx={cx} cy={cy} r={34} fill="none" stroke={color} strokeOpacity={0.4}>
+          <animate attributeName="r" values="34;48;34" dur="2.4s" repeatCount="indefinite" />
+          <animate attributeName="stroke-opacity" values="0.5;0;0.5" dur="2.4s" repeatCount="indefinite" />
+        </circle>
+        <text x={cx} y={cy + 4} textAnchor="middle" fontSize={11} fontWeight={700} fill="#fff" fontFamily="JetBrains Mono">{name(path).slice(0, 12)}</text>
+      </motion.g>
     </svg>
   )
 }

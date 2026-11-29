@@ -22,7 +22,7 @@ export function AIKeyButton() {
   const [draft, setDraft] = useState('')
   return (
     <div style={{ position: 'relative' }}>
-      <button className="ghost-btn" onClick={() => { setDraft(''); setOpen((o) => !o) }} style={key ? { borderColor: 'var(--accent)', color: 'var(--accent-text)' } : undefined}>
+      <button className="ghost-btn" onClick={() => { setDraft(''); setOpen((o) => !o) }} style={key ? { borderColor: 'rgba(77, 141, 255,0.5)', color: '#a9c8ff' } : undefined}>
         <Sparkle width={14} height={14} /> {key ? 'AI on' : 'Enable AI'}
       </button>
       <AnimatePresence>

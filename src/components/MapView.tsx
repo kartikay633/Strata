@@ -36,19 +36,23 @@ export default function MapView({ a, nav, focus }: { a: Analysis; nav: Nav; focu
     let focusNode: HNode = root
     let view: [number, number, number] = [root.x, root.y, root.r * 2]
 
+    const defs = svg.append('defs')
+    const glow = defs.append('filter').attr('id', 'mglow').attr('x', '-50%').attr('y', '-50%').attr('width', '200%').attr('height', '200%')
+    glow.append('feGaussianBlur').attr('stdDeviation', 3).attr('result', 'b')
+    const mg = glow.append('feMerge'); mg.append('feMergeNode').attr('in', 'b'); mg.append('feMergeNode').attr('in', 'SourceGraphic')
 
     const g = svg.append('g')
     const all = root.descendants().slice(1) as HNode[]
     const fileFill = (d: HNode, m: Mode) => (m === 'layer' ? LAYER_BY_ID[d.data.file!.layer].color : langColor(d.data.file!.lang))
 
     const node = g.selectAll<SVGCircleElement, HNode>('circle').data(all).join('circle')
-      .attr('fill', (d) => (d.children ? `rgba(120,150,210,${0.04 + Math.min(d.depth, 6) * 0.03})` : fileFill(d, 'layer')))
+      .attr('fill', (d) => (d.children ? `rgba(77, 141, 255,${0.03 + Math.min(d.depth, 6) * 0.018})` : fileFill(d, 'layer')))
       .attr('fill-opacity', (d) => (d.children ? 1 : 0.85))
-      .attr('stroke', (d) => (d.children ? 'rgba(120,150,210,0.32)' : 'none'))
+      .attr('stroke', (d) => (d.children ? 'rgba(148,163,184,0.22)' : 'none'))
       .attr('stroke-width', 1)
       .style('cursor', 'pointer')
       .on('mouseenter', function (ev, d) {
-        d3.select(this).attr('stroke', 'var(--text)').attr('stroke-width', 1.5)
+        d3.select(this).attr('stroke', '#fff').attr('stroke-width', 1.5)
         const r = wrap.getBoundingClientRect()
         setTip({ x: ev.clientX - r.left, y: ev.clientY - r.top, d })
       })
@@ -57,7 +61,7 @@ export default function MapView({ a, nav, focus }: { a: Analysis; nav: Nav; focu
         setTip({ x: ev.clientX - r.left, y: ev.clientY - r.top, d })
       })
       .on('mouseleave', function (_, d) {
-        d3.select(this).attr('stroke', d.children ? 'rgba(120,150,210,0.32)' : 'none').attr('stroke-width', 1)
+        d3.select(this).attr('stroke', d.children ? 'rgba(148,163,184,0.22)' : 'none').attr('stroke-width', 1)
         setTip(null)
       })
       .on('click', (ev, d) => {
@@ -70,9 +74,9 @@ export default function MapView({ a, nav, focus }: { a: Analysis; nav: Nav; focu
       .attr('text-anchor', 'middle')
       .style('font', '600 11px Inter, sans-serif')
       .style('pointer-events', 'none')
-      .style('fill', 'var(--text)')
+      .style('fill', '#e8ebf4')
       .style('paint-order', 'stroke')
-      .style('stroke', 'var(--bg)')
+      .style('stroke', 'rgba(6, 11, 23,0.85)')
       .style('stroke-width', 3)
       .style('fill-opacity', (d) => (d.parent === root ? 1 : 0))
       .style('display', (d) => (d.parent === root ? 'inline' : 'none'))
@@ -106,7 +110,7 @@ export default function MapView({ a, nav, focus }: { a: Analysis; nav: Nav; focu
     // bloom-in entrance
     zoomTo(view)
     const k0 = Math.min(width, height) / view[2]
-    node.attr('r', (d) => d.r * k0)
+    node.attr('r', 0).transition().delay((d) => d.depth * 110 + Math.random() * 160).duration(650).ease(d3.easeBackOut.overshoot(1.2)).attr('r', (d) => d.r * k0)
 
     api.current = {
       zoomToPath: (p) => {
@@ -116,9 +120,9 @@ export default function MapView({ a, nav, focus }: { a: Analysis; nav: Nav; focu
       recolor: (m, q) => {
         const ql = q.trim().toLowerCase()
         node.transition('color').duration(400)
-          .attr('fill', (d) => (d.children ? `rgba(120,150,210,${0.04 + Math.min(d.depth, 6) * 0.03})` : fileFill(d, m)))
+          .attr('fill', (d) => (d.children ? `rgba(77, 141, 255,${0.03 + Math.min(d.depth, 6) * 0.018})` : fileFill(d, m)))
           .attr('fill-opacity', (d) => (d.children ? 1 : !ql || d.data.path.toLowerCase().includes(ql) ? 0.9 : 0.08))
-          .attr('stroke', (d) => (d.children ? 'rgba(120,150,210,0.32)' : ql && d.data.path.toLowerCase().includes(ql) ? 'var(--accent)' : 'none')).attr('stroke-width', (d) => (!d.children && ql && d.data.path.toLowerCase().includes(ql) ? 2 : 1))
+          .attr('filter', (d) => (!d.children && ql && d.data.path.toLowerCase().includes(ql) ? 'url(#mglow)' : null))
       },
     }
 

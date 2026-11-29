@@ -43,7 +43,10 @@ export default function GraphView({ a, nav, focus }: { a: Analysis; nav: Nav; fo
 
     const defs = svg.append('defs')
     defs.append('marker').attr('id', 'arrow').attr('viewBox', '0 -4 8 8').attr('refX', 8).attr('markerWidth', 6).attr('markerHeight', 6).attr('orient', 'auto')
-      .append('path').attr('d', 'M0,-3.5L8,0L0,3.5').attr('fill', 'var(--faint)')
+      .append('path').attr('d', 'M0,-3.5L8,0L0,3.5').attr('fill', 'rgba(200,210,230,0.7)')
+    const glow = defs.append('filter').attr('id', 'gglow').attr('x', '-100%').attr('y', '-100%').attr('width', '300%').attr('height', '300%')
+    glow.append('feGaussianBlur').attr('stdDeviation', 4).attr('result', 'b')
+    const m = glow.append('feMerge'); m.append('feMergeNode').attr('in', 'b'); m.append('feMergeNode').attr('in', 'SourceGraphic')
 
     const root = svg.append('g')
     const zoomB = d3.zoom<SVGSVGElement, unknown>().scaleExtent([0.15, 6]).on('zoom', (e) => root.attr('transform', e.transform))
@@ -57,23 +60,23 @@ export default function GraphView({ a, nav, focus }: { a: Analysis; nav: Nav; fo
     const labelG = root.append('g')
 
     const link = linkG.selectAll('line').data(links).join('line')
-      .attr('stroke', 'var(--line-2)').attr('stroke-width', 0.8)
+      .attr('stroke', 'rgba(148,163,184,0.16)').attr('stroke-width', 0.8)
 
     const node = nodeG.selectAll<SVGCircleElement, SimNode>('circle').data(nodes, (d) => d.id).join('circle')
       .attr('r', 0)
       .attr('fill', (d) => LAYER_BY_ID[d.layer].color)
-      .attr('stroke', 'var(--bg)').attr('stroke-width', 1.5)
+      .attr('stroke', '#060b17').attr('stroke-width', 1.5)
       .style('cursor', 'pointer')
 
-    node.transition().duration(300).ease(d3.easeCubicOut).attr('r', (d) => d.r)
+    node.transition().delay((_, i) => 200 + i * 3).duration(600).ease(d3.easeBackOut).attr('r', (d) => d.r)
 
     const label = labelG.selectAll<SVGTextElement, SimNode>('text').data(nodes.filter((n) => n.inDeg >= 3 || n.r > 9)).join('text')
       .text((d) => d.id.split('/').pop()!)
-      .attr('font-size', 10).attr('font-family', 'JetBrains Mono, monospace').attr('fill', 'var(--text-2)')
+      .attr('font-size', 10).attr('font-family', 'JetBrains Mono, monospace').attr('fill', '#cfd5e3')
       .attr('text-anchor', 'middle').attr('dy', (d) => -d.r - 5)
-      .style('pointer-events', 'none').style('paint-order', 'stroke').style('stroke', 'var(--bg)').style('stroke-width', 3)
+      .style('pointer-events', 'none').style('paint-order', 'stroke').style('stroke', '#060b17').style('stroke-width', 3)
       .attr('opacity', 0)
-    label.transition().delay(300).duration(300).attr('opacity', 0.85)
+    label.transition().delay(1200).duration(600).attr('opacity', 0.85)
 
     const sim = d3.forceSimulation<SimNode>(nodes)
       .force('link', d3.forceLink<SimNode, SimLink>(links).id((d) => d.id).distance(layout === 'clusters' ? 26 : 46).strength(layout === 'clusters' ? 0.15 : 0.35))
@@ -98,12 +101,12 @@ export default function GraphView({ a, nav, focus }: { a: Analysis; nav: Nav; fo
       }).filter((d) => d.pts.length >= 3)
       const hull = hullG.selectAll<SVGGElement, (typeof data)[number]>('g').data(data, (d) => d.g).join((enter) => {
         const gg = enter.append('g')
-        gg.append('path').attr('fill', 'none').attr('stroke', 'var(--line-2)').attr('stroke-dasharray', '3 4').attr('stroke-linejoin', 'round').attr('stroke-width', 26)
-        gg.append('text').attr('fill', 'var(--muted)').attr('font-size', 12).attr('font-weight', 600).attr('text-anchor', 'middle')
+        gg.append('path').attr('fill', 'rgba(77, 141, 255,0.05)').attr('stroke', 'rgba(77, 141, 255,0.25)').attr('stroke-dasharray', '3 4').attr('stroke-linejoin', 'round').attr('stroke-width', 26)
+        gg.append('text').attr('fill', '#8b93a7').attr('font-size', 12).attr('font-weight', 600).attr('text-anchor', 'middle')
         return gg
       })
       hull.select('path').attr('d', (d) => { const h = d3.polygonHull(d.pts); return h ? `M${h.join('L')}Z` : '' })
-        .attr('stroke-opacity', 0.35).attr('fill-opacity', 1).style('stroke', 'var(--bg)')
+        .attr('stroke-opacity', 0.35).attr('fill-opacity', 1).style('stroke', 'rgba(77, 141, 255,0.12)')
       hull.select('text').text((d) => d.g + '/').attr('x', (d) => d3.mean(d.pts, (p) => p[0])!).attr('y', (d) => d3.min(d.pts, (p) => p[1])! - 22)
     }
 
@@ -134,25 +137,25 @@ export default function GraphView({ a, nav, focus }: { a: Analysis; nav: Nav; fo
     const highlight = (id: string | null) => {
       flowTimer?.stop(); flowG.selectAll('*').remove()
       if (!id) {
-        node.transition('h').duration(250).attr('opacity', 1).attr('stroke', 'var(--bg)').attr('stroke-width', 1.5)
-        link.transition('h').duration(250).attr('stroke', 'var(--line-2)').attr('stroke-width', 0.8).attr('opacity', 1).attr('marker-end', null)
+        node.transition('h').duration(250).attr('opacity', 1).attr('filter', null)
+        link.transition('h').duration(250).attr('stroke', 'rgba(148,163,184,0.16)').attr('stroke-width', 0.8).attr('opacity', 1).attr('marker-end', null)
         label.transition('h').duration(250).attr('opacity', 0.85)
         return
       }
       const o = out.get(id) ?? new Set(), i = inc.get(id) ?? new Set()
       const near = (n: string) => n === id || o.has(n) || i.has(n)
-      node.transition('h').duration(250).attr('opacity', (d) => (near(d.id) ? 1 : 0.08)).attr('stroke', (d) => (d.id === id ? 'var(--text)' : 'var(--bg)')).attr('stroke-width', (d) => (d.id === id ? 2.5 : 1.5))
+      node.transition('h').duration(250).attr('opacity', (d) => (near(d.id) ? 1 : 0.08)).attr('filter', (d) => (d.id === id ? 'url(#gglow)' : null))
       label.transition('h').duration(250).attr('opacity', (d) => (near(d.id) ? 1 : 0.05))
       link.transition('h').duration(250)
         .attr('opacity', (d: any) => (d.source.id === id || d.target.id === id ? 1 : 0.03))
-        .attr('stroke', (d: any) => (d.source.id === id ? 'var(--accent-2)' : d.target.id === id ? 'var(--accent-3)' : 'var(--line-2)'))
+        .attr('stroke', (d: any) => (d.source.id === id ? '#38e1c6' : d.target.id === id ? '#ff7ab6' : 'rgba(148,163,184,0.16)'))
         .attr('stroke-width', (d: any) => (d.source.id === id || d.target.id === id ? 1.6 : 0.8))
         .attr('marker-end', (d: any) => (d.source.id === id || d.target.id === id ? 'url(#arrow)' : null))
 
       // flowing particles along edges: import direction
       const active = links.filter((l: any) => l.source.id === id || l.target.id === id) as any[]
       const parts = flowG.selectAll('circle').data(active.flatMap((l, k) => [0, 0.5].map((off) => ({ l, off: off + (k % 7) * 0.07 })))).join('circle')
-        .attr('r', 2.2).attr('fill', (d) => (d.l.source.id === id ? 'var(--accent-2)' : 'var(--accent-3)'))
+        .attr('r', 2.2).attr('fill', (d) => (d.l.source.id === id ? '#38e1c6' : '#ff7ab6')).attr('filter', 'url(#gglow)')
       flowTimer = d3.timer((el) => {
         parts.each(function (d) {
           const t = ((el / 1400) + d.off) % 1
@@ -180,7 +183,7 @@ export default function GraphView({ a, nav, focus }: { a: Analysis; nav: Nav; fo
       search: (q) => {
         const ql = q.trim().toLowerCase()
         if (!ql) { highlight(selectedRef.current); return }
-        node.transition('h').duration(250).attr('opacity', (d) => (d.id.toLowerCase().includes(ql) ? 1 : 0.06)).attr('stroke', (d) => (d.id.toLowerCase().includes(ql) ? 'var(--accent)' : 'var(--bg)')).attr('stroke-width', (d) => (d.id.toLowerCase().includes(ql) ? 2.5 : 1.5))
+        node.transition('h').duration(250).attr('opacity', (d) => (d.id.toLowerCase().includes(ql) ? 1 : 0.06)).attr('filter', (d) => (d.id.toLowerCase().includes(ql) ? 'url(#gglow)' : null))
         link.transition('h').duration(250).attr('opacity', 0.03)
         label.transition('h').duration(250).attr('opacity', (d) => (d.id.toLowerCase().includes(ql) ? 1 : 0.04))
       },
@@ -240,8 +243,8 @@ export default function GraphView({ a, nav, focus }: { a: Analysis; nav: Nav; fo
             <span className="muted">{selParsed?.lines} lines</span>
           </div>
           <div style={{ display: 'flex', gap: 14, fontSize: 12 }}>
-            <span><span style={{ color: 'var(--accent-2)' }}>●</span> imports {sel.outDeg}</span>
-            <span><span style={{ color: 'var(--accent-3)' }}>●</span> used by {sel.inDeg}</span>
+            <span><span style={{ color: '#38e1c6' }}>●</span> imports {sel.outDeg}</span>
+            <span><span style={{ color: '#ff7ab6' }}>●</span> used by {sel.inDeg}</span>
           </div>
           {importers.length > 0 && <div className="faint" style={{ fontSize: 11.5, marginTop: 8 }}>Used by {importers.slice(0, 3).map((p) => p.split('/').pop()).join(', ')}{importers.length > 3 ? ` +${importers.length - 3}` : ''}</div>}
           <button className="btn-primary" style={{ marginTop: 12, padding: '8px 14px', fontSize: 12.5 }} onClick={() => nav.open(sel.id)}>Inspect file →</button>
@@ -249,7 +252,7 @@ export default function GraphView({ a, nav, focus }: { a: Analysis; nav: Nav; fo
       )}
 
       <div className="float-panel kbd-hint" style={{ bottom: 16, right: 16 }}>
-        <span style={{ color: 'var(--accent-2)' }}>●</span> imports &nbsp; <span style={{ color: 'var(--accent-3)' }}>●</span> imported by · bigger = more depended on · click to pin, click again to inspect · scroll to zoom, drag nodes
+        <span style={{ color: '#38e1c6' }}>●</span> imports &nbsp; <span style={{ color: '#ff7ab6' }}>●</span> imported by · bigger = more depended on · click to pin, click again to inspect · scroll to zoom, drag nodes
       </div>
 
       {hover && (

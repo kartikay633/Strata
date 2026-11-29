@@ -1,3 +1,4 @@
+import { AnimatePresence, motion } from 'framer-motion'
 import { useMemo, useState } from 'react'
 import { CONCEPTS, LAYER_BY_ID } from '../lib/knowledge'
 import { escapeRe, search } from '../lib/search'
@@ -32,10 +33,10 @@ export default function AskView({ a, nav }: { a: Analysis; nav: Nav }) {
 
   return (
     <div style={{ maxWidth: 900, margin: '0 auto' }}>
-      <div style={{ textAlign: 'center', margin: '20px 0 26px' }}>
+      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} style={{ textAlign: 'center', margin: '20px 0 26px' }}>
         <h2 style={{ fontSize: 32, letterSpacing: '-0.03em', margin: '0 0 6px' }}>Ask the <span className="grad-text">repo</span></h2>
         <p className="muted" style={{ margin: 0 }}>Ask in plain words. Strata expands your question into related code terms and ranks every file it read.</p>
-      </div>
+      </motion.div>
 
       <form className="ask-box" onSubmit={(e) => { e.preventDefault(); setQ(input) }}>
         <Search width={18} height={18} style={{ color: 'var(--muted)' }} />
@@ -49,9 +50,9 @@ export default function AskView({ a, nav }: { a: Analysis; nav: Nav }) {
         ))}
       </div>
 
-      <>
+      <AnimatePresence mode="wait">
         {result && (
-          <div key={q} style={{ marginTop: 26 }}>
+          <motion.div key={q} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={{ marginTop: 26 }}>
             <div className="panel panel-pad" style={{ marginBottom: 14, display: 'flex', gap: 14, alignItems: 'flex-start' }}>
               <Sparkle width={18} height={18} style={{ color: 'var(--accent)', flex: 'none', marginTop: 2 }} />
               <div style={{ fontSize: 13.5 }}>
@@ -59,7 +60,7 @@ export default function AskView({ a, nav }: { a: Analysis; nav: Nav }) {
                   <>Nothing in the files I read matches that. Try a different word, or one of the topics above.</>
                 ) : (
                   <>
-                    The strongest match is <button className="mono" style={{ color: 'var(--accent-text)', textDecoration: 'underline', textUnderlineOffset: 3 }} onClick={() => nav.open(result.hits[0].path, result.hits[0].lines[0]?.n)}>{result.hits[0].path}</button>
+                    The strongest match is <button className="mono" style={{ color: '#a9c8ff', textDecoration: 'underline', textUnderlineOffset: 3 }} onClick={() => nav.open(result.hits[0].path, result.hits[0].lines[0]?.n)}>{result.hits[0].path}</button>
                     {' '}in the <b style={{ color: LAYER_BY_ID[result.hits[0].layer].color }}>{LAYER_BY_ID[result.hits[0].layer].label.toLowerCase()}</b> layer.
                     {clusters.length > 1 && <> Related code clusters in {clusters.map(([d]) => <code key={d} className="mono" style={{ fontSize: 12, marginRight: 6 }}>{d}/</code>)}</>}
                     <div className="faint" style={{ fontSize: 11.5, marginTop: 6 }}>Searched for: {result.terms.slice(0, 14).join(', ')}</div>
@@ -77,28 +78,28 @@ export default function AskView({ a, nav }: { a: Analysis; nav: Nav }) {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {result.hits.map((h, i) => (
-                <div key={h.path} className="result" onClick={() => nav.open(h.path, h.lines[0]?.n)}
-                 >
+                <motion.div key={h.path} className="result" onClick={() => nav.open(h.path, h.lines[0]?.n)}
+                  initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05, duration: 0.35 }} whileHover={{ x: 4 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <span className="faint mono" style={{ fontSize: 11 }}>{String(i + 1).padStart(2, '0')}</span>
                     <span className="mono" style={{ fontWeight: 600, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{h.path}</span>
                     <span style={{ marginLeft: 'auto', flex: 'none' }}><LayerTag id={h.layer} /></span>
                   </div>
                   <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 6 }}>
-                    <div className="meter" style={{ width: 120, marginTop: 0 }}><div style={{ width: `${(h.score / maxScore) * 100}%`, background: 'var(--line-2)' }} /></div>
+                    <div className="meter" style={{ width: 120, marginTop: 0 }}><motion.div initial={{ width: 0 }} animate={{ width: `${(h.score / maxScore) * 100}%` }} transition={{ delay: 0.2 + i * 0.05, duration: 0.6 }} style={{ background: 'linear-gradient(90deg, var(--accent), var(--accent-2))' }} /></div>
                     <span className="faint" style={{ fontSize: 11.5 }}>{h.why.join(' · ')}</span>
                   </div>
                   {h.lines.length > 0 && (
                     <div className="snippet">
-                      {h.lines.map((l) => <div key={l.n}><span style={{ color: 'var(--faint)', marginRight: 10 }}>{String(l.n).padStart(4)}</span><Highlight text={l.text} terms={result.terms} /></div>)}
+                      {h.lines.map((l) => <div key={l.n}><span style={{ color: '#3a4152', marginRight: 10 }}>{String(l.n).padStart(4)}</span><Highlight text={l.text} terms={result.terms} /></div>)}
                     </div>
                   )}
-                </div>
+                </motion.div>
               ))}
             </div>
-          </div>
+          </motion.div>
         )}
-      </>
+      </AnimatePresence>
     </div>
   )
 }

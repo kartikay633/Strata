@@ -3,8 +3,8 @@
 ## 0.3.0
 
 ### Changed
-- New interface: navy theme built from design tokens, flat panels, one blue accent. Removed the
-  particle background, glows, gradient text, spinning borders and spring animations.
+- Colour scheme: the purple accents and violet-black surfaces are now blue and deep navy. Layout
+  and components are unchanged.
 - Accuracy pass after hand-checking every finding on three real projects: fixes for Rust inline
   tests, crate-internal cycles, function-local Python imports, nested tsconfig strict mode, linters
   run from CI, RustSec unmaintained notices, npm workspace versions, script entry points, dev

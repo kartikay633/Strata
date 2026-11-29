@@ -62,17 +62,16 @@ export default function Dashboard({ a, onHome }: { a: Analysis; onHome: () => vo
       <header className="topbar">
         <button className="repo-id" onClick={onHome} title="Analyze another repo" style={{ textAlign: 'left' }}>
           <Logo />
-          <span style={{ width: 1, height: 20, background: 'var(--line)' }} />
           <img src={a.meta.avatar} alt="" />
           <div style={{ minWidth: 0 }}>
-            <div className="nm"><span className="muted" style={{ fontWeight: 500 }}>{a.meta.owner}/</span>{a.meta.name}</div>
+            <div className="nm">{a.meta.owner}/<span style={{ color: '#a9c8ff' }}>{a.meta.name}</span></div>
             <div className="faint mono" style={{ fontSize: 11 }}>{a.meta.branch}</div>
           </div>
         </button>
         <nav className="tabs">
           {TABS.map((t, i) => (
             <button key={t.id} className={`tab ${tab === t.id ? 'active' : ''}`} onClick={() => { setTab(t.id); setFocus(undefined) }}>
-              {tab === t.id && <span className="tab-pill" />}
+              {tab === t.id && <motion.div layoutId="tab-pill" className="tab-pill" transition={{ type: 'spring', stiffness: 400, damping: 32 }} />}
               <t.icon width={15} height={15} /> {t.label} <kbd>{i + 1}</kbd>
             </button>
           ))}
@@ -80,12 +79,20 @@ export default function Dashboard({ a, onHome }: { a: Analysis; onHome: () => vo
         <div style={{ display: 'flex', gap: 8 }}>
           <ExportMenu a={a} vulns={vulns} />
           <AIKeyButton />
-          <a className="ghost-btn" href={a.meta.url} target="_blank" rel="noreferrer"><Github width={14} height={14} /> <span className="btn-label">GitHub</span></a>
-          <button className="ghost-btn" onClick={onHome}><Home width={14} height={14} /> <span className="btn-label">New</span></button>
+          <a className="ghost-btn" href={a.meta.url} target="_blank" rel="noreferrer"><Github width={14} height={14} /> GitHub</a>
+          <button className="ghost-btn" onClick={onHome}><Home width={14} height={14} /> New</button>
         </div>
       </header>
 
-      <main key={tab + (focus ?? '')} className={`view ${full ? 'full' : ''}`}>
+      <AnimatePresence mode="wait">
+        <motion.main
+          key={tab + (focus ?? '')}
+          className={`view ${full ? 'full' : ''}`}
+          initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }}
+          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+          exit={{ opacity: 0, y: -6, filter: 'blur(4px)' }}
+          transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}
+        >
           {tab === 'overview' && <Overview a={a} nav={nav} vulns={vulns} />}
           {tab === 'map' && <MapView a={a} nav={nav} focus={focus} />}
           {tab === 'graph' && <GraphView a={a} nav={nav} focus={focus} />}
@@ -94,7 +101,8 @@ export default function Dashboard({ a, onHome }: { a: Analysis; onHome: () => vo
           {tab === 'ask' && <AskView a={a} nav={nav} />}
           {tab === 'health' && <HealthView a={a} nav={nav} vulns={vulns} />}
           {tab === 'security' && <SecurityView a={a} nav={nav} vulns={vulns} />}
-      </main>
+        </motion.main>
+      </AnimatePresence>
 
       <AnimatePresence>
         {inspect && <Inspector key="insp" a={a} path={inspect.path} line={inspect.line} nav={nav} vulns={vulns} onClose={() => setInspect(null)} />}
@@ -117,18 +125,18 @@ function ExportMenu({ a, vulns }: { a: Analysis; vulns: VulnState }) {
   const base = `strata-${a.meta.owner}-${a.meta.name}`.replace(/[^\w.-]+/g, '_')
   const pending = vulns.status === 'running'
   const items: { label: string; hint: string; run: () => void }[] = [
-    { label: 'Markdown report', hint: 'Scorecard, fix-first list and findings, ready to paste into an issue', run: () => download(`${base}-audit.md`, toMarkdown(a, vulns.results, vulns.findings), 'text/markdown') },
+    { label: 'Markdown report', hint: 'Scorecard, fix-first list, findings — paste into an issue or PR', run: () => download(`${base}-audit.md`, toMarkdown(a, vulns.results, vulns.findings), 'text/markdown') },
     { label: 'SARIF 2.1.0', hint: 'Upload to GitHub code scanning or open in VS Code', run: () => download(`${base}.sarif`, JSON.stringify(toSarif(a, vulns.findings), null, 2), 'application/sarif+json') },
     { label: 'JSON', hint: 'Every metric and finding, machine-readable', run: () => download(`${base}-audit.json`, JSON.stringify(toJSON(a, vulns.results, vulns.findings), null, 2), 'application/json') },
   ]
   return (
     <div style={{ position: 'relative' }} ref={ref}>
-      <button className="ghost-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}><Download width={14} height={14} /> <span className="btn-label">Report</span></button>
+      <button className="ghost-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}><Download width={14} height={14} /> Report</button>
       <AnimatePresence>
         {open && (
-          <motion.div className="float-panel export-pop" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}>
+          <motion.div className="float-panel export-pop" initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: 0.98 }}>
             <b style={{ fontSize: 13 }}>Export audit</b>
-            {pending && <p className="faint" style={{ fontSize: 11.5, margin: '4px 0 0' }}>The dependency check is still running, so exports won't include it yet.</p>}
+            {pending && <p className="faint" style={{ fontSize: 11.5, margin: '4px 0 0' }}>Dependency check still running — exports will not include it yet.</p>}
             <div style={{ display: 'grid', gap: 4, marginTop: 8 }}>
               {items.map((it) => (
                 <button key={it.label} className="export-item" onClick={() => { it.run(); setOpen(false) }}>
