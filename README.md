@@ -4,7 +4,7 @@
 [![Deploy](https://github.com/kartikay633/Strata/actions/workflows/deploy.yml/badge.svg)](https://github.com/kartikay633/Strata/actions/workflows/deploy.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-8b7bff.svg)](LICENSE)
 
-**Live demo:** https://kartikay633.github.io/Strata/ · try it on [pmndrs/zustand](https://kartikay633.github.io/Strata/?repo=pmndrs/zustand)
+**Live demo:** https://strata-silk-seven.vercel.app · try it on [pmndrs/zustand](https://strata-silk-seven.vercel.app/?repo=pmndrs/zustand)
 
 Paste a GitHub repo. Strata reads the code, traces every import and turns it into an interactive, animated explainer. Then it audits the repo: a static security scan, a check of every dependency against known vulnerabilities, and a code-health report that points at where the project is weakest and what to fix first. Everything runs in the browser: no backend, no sign-up, and the scanned code is never executed.
 
