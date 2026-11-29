@@ -4,7 +4,7 @@ import { langColor } from '../lib/knowledge'
 import type { ScanProgress } from '../lib/types'
 import Constellation from './Constellation'
 
-const STAGES = ['Connecting to GitHub', 'Mapping the file tree', 'Reading source files', 'Tracing imports', 'Detecting architecture']
+const STAGES = ['Connecting to GitHub', 'Mapping the file tree', 'Reading source files', 'Tracing imports', 'Detecting architecture', 'Auditing security & code health']
 
 export default function ScanScreen({ progress, onCancel }: { progress: ScanProgress | null; onCancel: () => void }) {
   const p = progress ?? { stage: 0, label: STAGES[0], discovered: 0, parsed: 0, toParse: 0, imports: 0, recent: [] }
@@ -31,6 +31,7 @@ export default function ScanScreen({ progress, onCancel }: { progress: ScanProgr
     if (i === 1 && p.discovered) return `${p.discovered.toLocaleString()} files`
     if (i === 2 && p.toParse) return `${p.parsed}/${p.toParse}`
     if (i === 3 && p.imports) return `${p.imports.toLocaleString()} links`
+    if (i === 5 && p.findings != null) return `${p.findings.toLocaleString()} findings`
     return ''
   }
 
@@ -65,7 +66,7 @@ export default function ScanScreen({ progress, onCancel }: { progress: ScanProgr
 
         <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.15, duration: 0.5 }}>
           <h2 className="scan-title">Reading the repository…</h2>
-          <p className="muted" style={{ marginTop: 0, marginBottom: 18 }}>Every file is fetched, parsed and linked. Big repos take a few seconds.</p>
+          <p className="muted" style={{ marginTop: 0, marginBottom: 18 }}>Every file is fetched, parsed, linked and audited. Big repos take a few seconds.</p>
           <div className="stages">
             {STAGES.map((s, i) => {
               const state = p.stage > i ? 'done' : p.stage === i ? 'active' : 'pending'

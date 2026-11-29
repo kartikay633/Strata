@@ -1,7 +1,7 @@
 {
   "name": "strata",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "smoke": "esbuild scripts/smoke.ts --bundle --platform=node --format=esm --outfile=scripts/.smoke.mjs --log-level=warning && node scripts/.smoke.mjs",
     "test": "vitest run",
-    "accuracy": "esbuild scripts/accuracy.ts --bundle --platform=node --format=esm --external:typescript --outfile=scripts/.accuracy.mjs --log-level=warning && node scripts/.accuracy.mjs"
+    "accuracy": "esbuild scripts/accuracy.ts --bundle --platform=node --format=esm --external:typescript --outfile=scripts/.accuracy.mjs --log-level=warning && node scripts/.accuracy.mjs",
+    "typecheck": "tsc -b",
+    "scan": "esbuild scripts/audit.ts --bundle --platform=node --format=esm --outfile=scripts/.audit.mjs --log-level=warning && node scripts/.audit.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.6.0",

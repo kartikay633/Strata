@@ -1,3 +1,5 @@
+import type { AuditBundle } from './audit/types'
+
 export type LayerId =
   | 'interface'
   | 'api'
@@ -113,6 +115,10 @@ export interface Analysis {
   totalLines: number
   /** set when a repo is bigger than what Strata maps or reads */
   limits: { totalFiles: number; mappedFiles: number; codeFiles: number; parsedFiles: number }
+  /** security findings, dependency list and code-health report */
+  audit: AuditBundle
+  /** every path in the repo tree, including lockfiles and other files Strata does not map */
+  allPaths: string[]
 }
 
 export interface ScanProgress {
@@ -122,5 +128,6 @@ export interface ScanProgress {
   parsed: number
   toParse: number
   imports: number
+  findings?: number
   recent: { path: string; lang: string }[]
 }

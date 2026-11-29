@@ -5,3 +5,4 @@ tsconfig.tsbuildinfo
 .playwright-mcp
 .claude
 scripts/.accuracy.mjs
+scripts/.audit.mjs

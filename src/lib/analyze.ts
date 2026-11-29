@@ -4,6 +4,9 @@ import {
   classifyLayer, folderRole, langColor,
 } from './knowledge'
 import { buildParsed, dirname, joinPath, type ResolveCtx } from './parse'
+import { DEP_FILES, extractDependencies } from './audit/deps'
+import { analyzeHealth } from './audit/health'
+import { scanSecurity } from './audit/security'
 import type {
   Analysis, FileEntry, FolderInsight, GraphLink, GraphNode, KeyFile, LayerId, ParsedFile, RepoMeta, ScanProgress, StackItem,
   TourStep, TreeNode,
@@ -18,6 +21,20 @@ const SIDE_DIRS = /(^|\/)(fixtures?|__fixtures__|examples?|samples?|demos?|bench
 function centrality(f: FileEntry) {
   return (f.layer === 'tests' || f.layer === 'docs' ? 2 : 0) + (SIDE_DIRS.test(f.path) ? 1 : 0) - (/(^|\/)src\//.test(f.path) ? 1 : 0)
 }
+
+/** Non-code files the security audit reads: CI, containers, infrastructure, env files and lockfiles. */
+const AUDIT_FILES: [RegExp, number][] = [
+  [/^\.github\/workflows\/[^/]+\.ya?ml$/, 20],
+  [/^(\.gitlab-ci\.yml|\.travis\.yml|azure-pipelines\.yml|Jenkinsfile|bitbucket-pipelines\.yml|\.circleci\/config\.ya?ml)$/, 5],
+  [/(^|\/)(Dockerfile|Containerfile)([.-][\w.-]+)?$|\.dockerfile$/i, 8],
+  [/(^|\/)(docker-)?compose[\w.-]*\.ya?ml$/i, 4],
+  [/(^|\/)\.env(\.[\w-]+)?$/, 6],
+  [/\.tf$/, 12],
+  [/(^|\/)(k8s|kubernetes|deploy|deployment|manifests|helm|charts|infra|kustomize)\/.*\.ya?ml$/i, 12],
+  [/(^|\/)\.(npmrc|pypirc|yarnrc\.yml)$/, 3],
+  [/^\.github\/dependabot\.ya?ml$|^renovate\.json5?$/, 2],
+]
+const MAX_AUDIT_BYTES = 6_000_000
 
 const MANIFEST_RE = /(^|\/)(package\.json|requirements[^/]*\.txt|pyproject\.toml|setup\.py|go\.mod|Cargo\.toml|Gemfile|composer\.json|[tj]sconfig\.json)$/
 const PARSEABLE = new Set([...CODE_LANGS, 'CSS', 'SCSS', 'Less'])
@@ -50,6 +67,7 @@ export async function analyzeRepo(
 
   /* 2. Map the tree */
   emit({ stage: 1, label: 'Mapping the file tree' })
+  const allPaths = rawTree.filter((t) => t.type === 'blob').map((t) => t.path)
   let files: FileEntry[] = []
   for (const item of rawTree) {
     if (item.type !== 'blob') continue
@@ -78,6 +96,7 @@ export async function analyzeRepo(
 
   /* 3. Choose + read files */
   emit({ stage: 2, label: 'Reading source files' })
+  const fileByPathEarly = new Map(files.map((f) => [f.path, f]))
   const depth = (p: string) => p.split('/').length
   const parseable = files.filter((f) => PARSEABLE.has(f.lang) && f.size < MAX_PARSE_BYTES && !/\.d\.ts$/.test(f.path))
   const candidates = [...parseable]
@@ -85,7 +104,15 @@ export async function analyzeRepo(
     .slice(0, MAX_PARSE)
   const extras = files.filter((f) => MANIFEST_RE.test(f.path) && depth(f.path) <= 3).slice(0, 14)
   const readme = files.find((f) => /^readme(\.(md|mdx|rst|txt))?$/i.test(f.path))
-  const toRead = [...new Map([...candidates, ...extras, ...(readme ? [readme] : [])].map((f) => [f.path, f])).values()]
+  // audit inputs come from the raw tree, because lockfiles and env files are not part of the mapped files
+  const auditReads: FileEntry[] = []
+  const blobs = rawTree.filter((t) => t.type === 'blob' && !IGNORED_DIRS.some((d) => t.path.startsWith(d) || t.path.includes('/' + d)))
+  const pick = (re: RegExp, max: number) => blobs.filter((t) => re.test(t.path) && (t.size ?? 0) < MAX_AUDIT_BYTES).slice(0, max)
+  for (const t of [...pick(DEP_FILES, 12), ...AUDIT_FILES.flatMap(([re, max]) => pick(re, max))]) {
+    const name = t.path.split('/').pop()!
+    auditReads.push(fileByPathEarly.get(t.path) ?? { path: t.path, name, dir: dirname(t.path), ext: name.includes('.') ? name.split('.').pop()!.toLowerCase() : '', size: t.size ?? 0, lang: 'Config', layer: 'config' })
+  }
+  const toRead = [...new Map([...candidates, ...extras, ...(readme ? [readme] : []), ...auditReads].map((f) => [f.path, f])).values()]
   emit({ toParse: toRead.length })
 
   const contents = new Map<string, string>()
@@ -168,7 +195,8 @@ export async function analyzeRepo(
     await new Promise((r) => setTimeout(r, 40))
   }
   // keep content for non-code extras too (readme, manifests) so the inspector can show them
-  for (const f of [...extras, ...(readme ? [readme] : [])]) {
+  const LOCKFILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|poetry\.lock|Pipfile\.lock|Cargo\.lock|Gemfile\.lock|composer\.lock)$/
+  for (const f of [...extras, ...(readme ? [readme] : []), ...auditReads.filter((x) => !LOCKFILE.test(x.path) && fileSet.has(x.path))]) {
     const text = contents.get(f.path)
     if (text != null && !parsed[f.path]) parsed[f.path] = { path: f.path, lines: text.split('\n').length, imports: [], externals: [], symbols: [], content: text }
   }
@@ -263,13 +291,25 @@ export async function analyzeRepo(
 
   const tour = buildTour({ readmePath: readme?.path, readmeText, stack, entries, nodes, parsed, layerCounts, folders, extras: extras.map((e) => e.path), externals })
 
+  /* 6. Audit */
+  emit({ stage: 5, label: 'Auditing security & code health' })
+  await new Promise((r) => setTimeout(r, 30))
+  const security = scanSecurity({ files, texts: contents, allPaths, stack })
+  emit({ findings: security.findings.length })
+  const deps = extractDependencies(contents)
+  const health = analyzeHealth({
+    files, parsed, nodes, links, entryPoints: entries, stack, readme: readmeText, texts: contents, allPaths, security,
+    partial: candidates.length < parseable.length,
+  })
+
   await new Promise((r) => setTimeout(r, 450))
-  emit({ stage: 5, label: 'Ready' })
+  emit({ stage: 6, label: 'Ready' })
 
   return {
     meta, files, parsed, languages, stack, tree: buildTree(files, meta.name), nodes, links, layerFlows, layerCounts,
     folders, entryPoints: entries, keyFiles, externals, tour, readme: readmeText, totalLines,
     limits: { totalFiles, mappedFiles: files.length, codeFiles: parseable.length, parsedFiles: candidates.length },
+    audit: { security, health, deps }, allPaths,
   }
 }
 
