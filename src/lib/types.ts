@@ -25,6 +25,8 @@ export interface RepoMeta {
   updatedAt: string
   avatar: string
   truncated: boolean
+  /** private repos skip the automatic OSV lookup, which would reveal dependency names */
+  private?: boolean
 }
 
 export interface FileEntry {

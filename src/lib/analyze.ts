@@ -63,7 +63,8 @@ export async function analyzeRepo(
   emit()
 
   /* 1. Fetch repo + tree */
-  const { meta, tree: rawTree, isPrivate } = source ? await source.repo() : await fetchRepo(owner, name, branch, token)
+  const { meta: meta0, tree: rawTree, isPrivate } = source ? await source.repo() : await fetchRepo(owner, name, branch, token)
+  const meta: RepoMeta = { ...meta0, private: isPrivate }
 
   /* 2. Map the tree */
   emit({ stage: 1, label: 'Mapping the file tree' })
