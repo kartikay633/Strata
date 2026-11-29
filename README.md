@@ -8,6 +8,8 @@
 
 Paste a GitHub repo. Strata reads the code, traces every import and turns it into an interactive, animated explainer. Then it audits the repo: a static security scan, a check of every dependency against known vulnerabilities, and a code-health report that points at where the project is weakest and what to fix first. Everything runs in the browser: no backend, no sign-up, and the scanned code is never executed.
 
+![Landing page](docs/screenshots/landing.png)
+
 ![Overview with the report card](docs/screenshots/overview.png)
 
 | Health | Security |
@@ -119,7 +121,7 @@ Optional: add a GitHub token in the UI (stored in `localStorage`) for private re
 ## Testing and accuracy
 
 ```bash
-npm test                                              # 119 unit tests (vitest)
+npm test                                              # 132 unit tests (vitest)
 npm run coverage                                      # coverage for the analysis engine
 npm run accuracy -- path/to/local/clone owner/name    # compare import links with ground truth
 ```
@@ -135,6 +137,29 @@ npm run accuracy -- path/to/local/clone owner/name    # compare import links wit
 | shadcn-ui/taxonomy | Next.js / TSX | 264 | 100% | 100% |
 | pallets/flask | Python | 184 | 100% | 100% |
 | psf/requests | Python | 106 | 100% | 100% |
+
+### Checked against real projects
+
+Pattern rules are only useful if their findings hold up, so every finding from three real projects was checked by hand against the source: a Rust + Tauri + Kotlin file-transfer app, a TypeScript monorepo (Next.js + a sync server), and a JavaScript + Python market-analytics app with ML models.
+
+Correct findings it surfaced included runtime import cycles, an unused React page, two identical copies of a 3D engine folder that nothing imported, missing CI and licenses, functions with cyclomatic complexity up to 84, empty `catch` blocks, and dependencies with published CVEs.
+
+The review also found false positives, and fixed them in the engine, each with a regression test (`tests/false-positives.test.ts`):
+
+| Wrongly reported | Why it was wrong | Fix |
+| --- | --- | --- |
+| Untested Rust files, 44 `.unwrap()` warnings | Rust tests live in `#[cfg(test)]` modules in the same file | Inline test modules count; unwraps inside them are ignored |
+| Module cycles in Rust and Kotlin | Mutual references inside a crate are normal there | Cycles only checked for JS/TS/Python |
+| A Python import cycle | One side imported inside a function, the usual deliberate break | Function-local imports don't count |
+| "TypeScript strict mode is off" | `strict` was set in `tsconfig.base.json` / a nested config | All `tsconfig*.json` files are read |
+| "No linter" | `cargo clippy` ran in CI | Linters run from CI or npm scripts count |
+| 9 "vulnerable" crates | 6 were RustSec *unmaintained* notices | Reported separately as unmaintained |
+| `"*"` versions | Internal npm workspace packages | Workspace packages are skipped |
+| Unused files | Run by `package.json` scripts or `__main__` guards | Treated as entry points |
+| `dangerouslySetInnerHTML` | A constant theme script; HTML from an escaping renderer | Constants skipped; escaping renderers downgraded |
+| Upward layer imports | Path heuristics labelled `server/utils/logger.js` as API | Only data/utility code importing UI is flagged |
+
+After the fixes the three projects' security scores moved from 65, 76 and 20 to 73, 97 and 38. What remains is real.
 
 ## Limitations
 

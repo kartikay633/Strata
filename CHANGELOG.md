@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0
+
+### Changed
+- New interface: navy theme built from design tokens, flat panels, one blue accent. Removed the
+  particle background, glows, gradient text, spinning borders and spring animations.
+- Accuracy pass after hand-checking every finding on three real projects: fixes for Rust inline
+  tests, crate-internal cycles, function-local Python imports, nested tsconfig strict mode, linters
+  run from CI, RustSec unmaintained notices, npm workspace versions, script entry points, dev
+  compose passwords, constant or escaped `dangerouslySetInnerHTML`, multi-line JSX tags and more.
+  13 regression tests.
+
 ## 0.2.0 — audit release
 
 ### Added

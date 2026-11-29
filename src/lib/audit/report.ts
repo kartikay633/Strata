@@ -4,7 +4,7 @@ import { summarize } from './security'
 import { hasRealVuln } from './osv'
 import { OWASP, SEVERITIES, SEVERITY_META, gradeOf, type DependencyVuln, type Finding, type SecurityReport, type Severity } from './types'
 
-export const STRATA_VERSION = '0.2.0'
+export const STRATA_VERSION = '0.3.0'
 const HOME = 'https://github.com/kartikay633/Strata'
 
 /** Security report with dependency advisories merged in (they change the score and counts). */
