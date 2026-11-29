@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useState } from 'react'
 import Constellation from './Constellation'
-import { ArrowRight, Circles, Graph, Layers, Logo, Route, Search } from './Icons'
+import { ArrowRight, Circles, Download, Graph, Layers, Logo, Pulse, Route, Search, Shield } from './Icons'
 
 const EXAMPLES = ['expressjs/express', 'pmndrs/zustand', 'pallets/flask', 'gin-gonic/gin', 'shadcn-ui/taxonomy']
 
@@ -11,6 +11,9 @@ const FEATURES = [
   { icon: Layers, color: '#34d399', title: 'Architecture', text: 'Files sorted into layers, with animated data flow.' },
   { icon: Route, color: '#fbbf24', title: 'Guided tour', text: 'A step-by-step reading order for a new codebase.' },
   { icon: Search, color: '#f472b6', title: 'Ask the repo', text: '“Where is auth handled?” → exact files and lines.' },
+  { icon: Shield, color: '#ff8c42', title: 'Security audit', text: '150 checks, secret scanning and live CVE lookups, mapped to OWASP.' },
+  { icon: Pulse, color: '#38e1c6', title: 'Code health', text: 'Complexity, import cycles, untested hubs and a fix-first list.' },
+  { icon: Download, color: '#c9c2ff', title: 'Reports & CI', text: 'Export Markdown, SARIF or JSON, or gate pull requests with the GitHub Action.' },
 ]
 
 const word = {
@@ -34,7 +37,7 @@ export default function Landing({ onSubmit, error, token, onToken }: {
 
       <div className="landing-inner">
         <motion.div className="brand" initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
-          <Logo /> Strata <span className="brand-badge">· repo explainer</span>
+          <Logo /> Strata <span className="brand-badge">· repo explainer & auditor</span>
         </motion.div>
 
         <h1 className="hero-title">
@@ -45,7 +48,7 @@ export default function Landing({ onSubmit, error, token, onToken }: {
           ))}
         </h1>
         <motion.p className="hero-sub" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5, duration: 0.6 }}>
-          Paste a GitHub repo. Strata reads the code, traces every import, and turns it into an interactive map you can actually understand.
+          Paste a GitHub repo. Strata reads the code, traces every import and turns it into an interactive map, then audits it for security holes, vulnerable dependencies and the places it is weakest.
         </motion.p>
 
         <motion.form
