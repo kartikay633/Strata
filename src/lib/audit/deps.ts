@@ -149,7 +149,7 @@ export function parsePyproject(text: string, source: string): Dependency[] {
 export function parseGoMod(text: string, source: string): Dependency[] {
   const out: Dependency[] = []
   const add = (line: string) => {
-    const m = line.trim().match(/^([\w.\-/~]+)\s+(v[\w.+\-]+)(\s*\/\/\s*indirect)?/)
+    const m = line.trim().match(/^([\w.\-/~]+)\s+(v[\w.+-]+)(\s*\/\/\s*indirect)?/)
     if (m && !m[1].startsWith('//')) out.push({ ecosystem: 'Go', name: m[1], version: m[2], exact: true, direct: !m[3], dev: false, source })
   }
   for (const block of text.matchAll(/^require\s*\(([\s\S]*?)^\)/gm)) block[1].split('\n').forEach(add)

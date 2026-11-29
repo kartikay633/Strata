@@ -113,7 +113,7 @@ for (const f of tracked) {
     try { const j = JSON.parse(fs.readFileSync(full, 'utf8')); for (const k of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) Object.keys(j[k] ?? {}).forEach((d) => declared.add(d)); if (j.name) declared.add(j.name) } catch { /* skip */ }
   }
   if (/(^|\/)(pyproject\.toml|requirements[^/]*\.txt|setup\.cfg|setup\.py|tox\.ini)$/.test(f)) {
-    for (const m of fs.readFileSync(full, 'utf8').matchAll(/["'\s]([A-Za-z][\w.-]+)\s*(?:[<>=~!;\[,"']|$)/gm)) declared.add(m[1].toLowerCase().replace(/_/g, '-'))
+    for (const m of fs.readFileSync(full, 'utf8').matchAll(/["'\s]([A-Za-z][\w.-]+)\s*(?:[<>=~!;[,"']|$)/gm)) declared.add(m[1].toLowerCase().replace(/_/g, '-'))
   }
 }
 const norm = (n: string) => n.toLowerCase().replace(/_/g, '-')

@@ -1,4 +1,3 @@
-import { maskC, maskPy } from '../parse'
 import type { FileEntry, GraphLink, GraphNode, ParsedFile, StackItem } from '../types'
 import { functionMetrics, lineCounts } from './complexity'
 import { isGenerated } from './generated'
@@ -12,7 +11,7 @@ export { findMarkers, findSmells } from './smells'
 export { findDuplicates } from './duplicates'
 import { isTestLike } from './security'
 import {
-  gradeOf, type DuplicateBlock, type FileMetric, type FunctionMetric, type HealthCategory, type HealthReport, type HygieneCheck,
+  gradeOf, type FileMetric, type FunctionMetric, type HealthCategory, type HealthReport, type HygieneCheck,
   type Issue, type Marker, type SecurityReport, type Severity, type Smell,
 } from './types'
 

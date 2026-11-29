@@ -44,7 +44,7 @@ function maskFor(ext: string, text: string): string | null {
   return null
 }
 
-const COMMENT_START = /^\s*(\/\/|#(?![{!\[])|\*|\/\*|<!--|--\s)/
+const COMMENT_START = /^\s*(\/\/|#(?![{![])|\*|\/\*|<!--|--\s)/
 
 /** Run the SAST rules over one file. Exported for unit tests. */
 export function scanCode(path: string, ext: string, text: string, rules: CodeRule[] = CODE_RULES): Finding[] {
@@ -90,7 +90,7 @@ export function scanCode(path: string, ext: string, text: string, rules: CodeRul
 type ConfigFinding = Omit<Finding, 'kind' | 'confidence'> & { confidence?: Finding['confidence'] }
 const cfg = (f: ConfigFinding, kind: Finding['kind'] = 'config'): Finding => ({ confidence: 'high', ...f, kind })
 
-const UNTRUSTED_CTX = /\$\{\{\s*(github\.event\.(?:issue\.(?:title|body)|pull_request\.(?:title|body|head\.ref|head\.label|head\.repo\.default_branch)|comment\.body|review\.body|review_comment\.body|pages\.[\w.*\[\]]*page_name|commits[\w.*\[\]]*\.(?:message|author\.(?:email|name))|head_commit\.(?:message|author\.(?:email|name))|discussion\.(?:title|body)|workflow_run\.(?:head_branch|head_commit\.message))|github\.head_ref)\s*\}\}/
+const UNTRUSTED_CTX = /\$\{\{\s*(github\.event\.(?:issue\.(?:title|body)|pull_request\.(?:title|body|head\.ref|head\.label|head\.repo\.default_branch)|comment\.body|review\.body|review_comment\.body|pages\.[\w.*[\]]*page_name|commits[\w.*[\]]*\.(?:message|author\.(?:email|name))|head_commit\.(?:message|author\.(?:email|name))|discussion\.(?:title|body)|workflow_run\.(?:head_branch|head_commit\.message))|github\.head_ref)\s*\}\}/
 
 export function scanWorkflow(path: string, text: string): Finding[] {
   const out: Finding[] = []

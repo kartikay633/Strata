@@ -224,7 +224,7 @@ export default function GraphView({ a, nav, focus }: { a: Analysis; nav: Nav; fo
         <label className="search-mini"><Search width={13} height={13} /><input placeholder="find a file…" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: '100%' }} /></label>
         <div>
           {present.map((l) => (
-            <div key={l.id} className={`legend-item ${hidden.has(l.id) ? 'off' : ''}`} onClick={() => setHidden((h) => { const n = new Set(h); n.has(l.id) ? n.delete(l.id) : n.add(l.id); return n })}>
+            <div key={l.id} className={`legend-item ${hidden.has(l.id) ? 'off' : ''}`} onClick={() => setHidden((h) => { const n = new Set(h); if (n.has(l.id)) n.delete(l.id); else n.add(l.id); return n })}>
               <span className="dot" style={{ background: l.color }} />{l.label}
               <span className="faint" style={{ marginLeft: 'auto' }}>{a.nodes.filter((n) => n.layer === l.id).length}</span>
             </div>

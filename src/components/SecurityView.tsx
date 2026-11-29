@@ -43,7 +43,7 @@ export default function SecurityView({ a, nav, vulns }: { a: Analysis; nav: Nav;
     return c
   }, [sec.findings])
   const maxOwasp = Math.max(1, ...sec.byOwasp.map((o) => o.count))
-  const toggle = (s: Severity) => setSevs((prev) => { const n = new Set(prev); n.has(s) ? n.delete(s) : n.add(s); return n })
+  const toggle = (s: Severity) => setSevs((prev) => { const n = new Set(prev); if (n.has(s)) n.delete(s); else n.add(s); return n })
   const testCount = sec.findings.filter((f) => f.inTest).length
 
   return (

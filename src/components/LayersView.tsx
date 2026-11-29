@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useMemo, useState } from 'react'
 import { LAYERS, LAYER_BY_ID } from '../lib/knowledge'
-import type { Analysis, LayerId } from '../lib/types'
+import type { Analysis, FileEntry, LayerId } from '../lib/types'
 import type { Nav } from './Dashboard'
 
 const W = 900
@@ -22,12 +22,12 @@ export default function LayersView({ a, nav }: { a: Analysis; nav: Nav }) {
   const flows = a.layerFlows.filter((f) => layers.some((l) => l.id === f.from) && layers.some((l) => l.id === f.to))
 
   const filesByLayer = useMemo(() => {
-    const m = new Map<LayerId, typeof a.files>()
+    const m = new Map<LayerId, FileEntry[]>()
     for (const f of a.files) m.set(f.layer, [...(m.get(f.layer) ?? []), f])
     return m
   }, [a.files])
 
-  const selFiles = filesByLayer.get(sel) ?? []
+  const selFiles = useMemo(() => filesByLayer.get(sel) ?? [], [filesByLayer, sel])
   const nodeById = new Map(a.nodes.map((n) => [n.id, n]))
   const topFiles = [...selFiles].map((f) => ({ f, n: nodeById.get(f.path) })).sort((x, y) => (y.n?.inDeg ?? -1) - (x.n?.inDeg ?? -1) || y.f.size - x.f.size).slice(0, 10)
   const selFolders = useMemo(() => {

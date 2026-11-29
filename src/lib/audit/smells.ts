@@ -57,7 +57,7 @@ const SMELL_RULES: SmellRule[] = [
     message: 'The error is discarded without a trace, which makes failures very hard to debug.', fix: 'Log the exception (logger.exception) or narrow the except to the case you really want to ignore, with a comment.' },
   { rule: 'debug-breakpoint', title: 'Debugger breakpoint left in code', severity: 'medium', exts: /^py$/, re: /\b(?:breakpoint\s*\(\s*\)|i?pdb\.set_trace\s*\(\s*\)|import\s+i?pdb\b)/g,
     message: 'The program will stop and wait for a debugger at this line.', fix: 'Remove it before committing.' },
-  { rule: 'mutable-default', title: 'Mutable default argument', severity: 'medium', exts: /^py$/, re: /\bdef\s+\w+\s*\([^)]*?\w+\s*(?::\s*[\w\[\], |.]+)?=\s*(?:\[\s*\]|\{\s*\}|set\(\s*\)|list\(\s*\)|dict\(\s*\))/g,
+  { rule: 'mutable-default', title: 'Mutable default argument', severity: 'medium', exts: /^py$/, re: /\bdef\s+\w+\s*\([^)]*?\w+\s*(?::\s*[\w[\], |.]+)?=\s*(?:\[\s*\]|\{\s*\}|set\(\s*\)|list\(\s*\)|dict\(\s*\))/g,
     message: 'Python evaluates defaults once, so the same list or dict is shared between every call. Items added in one call show up in the next — a classic, confusing bug.', fix: 'Default to None and create the object inside: `def f(items=None): items = items or []`.' },
   { rule: 'none-comparison', title: 'Comparison to None with == / !=', severity: 'info', exts: /^py$/, re: /[!=]=\s*None\b/g,
     message: '== can be overridden by __eq__; identity checks are the reliable way to test for None.', fix: 'Use `is None` / `is not None`.' },

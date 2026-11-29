@@ -1,4 +1,4 @@
-import { GO, JVM, CS, PHP, RB, JS, PY, SECRETISH, type CodeRule } from './shared'
+import { GO, JVM, CS, PHP, RB, SECRETISH, type CodeRule } from './shared'
 
 /** Go, Java/Kotlin/Scala, C#, PHP and Ruby. */
 export const BACKEND_RULES: CodeRule[] = [

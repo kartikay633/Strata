@@ -26,7 +26,7 @@ export default function App() {
   const saveToken = (t: string) => {
     setToken(t)
     // strata-ignore: js-token-localstorage -- bring-your-own token, stays in this browser (see SECURITY.md)
-    try { t ? localStorage.setItem('strata.token', t) : localStorage.removeItem('strata.token') } catch { /* ignore */ }
+    try { if (t) localStorage.setItem('strata.token', t); else localStorage.removeItem('strata.token') } catch { /* ignore */ }
   }
 
   const start = useCallback(async (input: string) => {
