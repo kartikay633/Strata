@@ -57,7 +57,7 @@ jobs:
         run: npm run scan -- --local . --name "$REPO" --format sarif --out strata.sarif --summary "$GITHUB_STEP_SUMMARY" --fail-on critical
       - name: Upload SARIF to code scanning
         if: always() && hashFiles('strata.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         continue-on-error: true # code scanning must be enabled on the repository
         with:
           sarif_file: strata.sarif
